@@ -47,8 +47,10 @@
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="55" />
-        <el-table-column prop="name" label="租户名称" />
-        <el-table-column prop="contactPerson" label="联系人" />
+        <el-table-column prop="tenantCustomId" label="租户ID" />
+        <el-table-column prop="tenantCode" label="租户代码" />
+        <el-table-column prop="tenantName" label="租户名称" />
+        <el-table-column prop="contact" label="联系人" />
         <el-table-column prop="contactPhone" label="联系电话" />
         <el-table-column prop="status" label="状态" width="100">
           <template #default="scope">
@@ -57,7 +59,6 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createTime" label="创建时间" width="180" />
         <template #action="{ row }">
           <div class="action-btns">
             <span class="action-link" @click="handleEdit(row)">编辑</span>
@@ -80,24 +81,31 @@
 
     <!-- 新增/编辑对话框 -->
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
-        <el-form-item label="租户名称" prop="name" required>
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="120px">
+        <el-form-item label="自定义租户ID" prop="tenantCustomId" required>
           <el-input
-            v-model="form.name"
-            placeholder="请输入租户名称"
+            v-model="form.tenantCustomId"
+            placeholder="请输入自定义租户ID，如 TENANT001"
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="租户代码" prop="code">
+        <el-form-item label="租户代码" prop="tenantCode">
           <el-input
-            v-model="form.code"
+            v-model="form.tenantCode"
             placeholder="请输入租户代码"
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="联系人" prop="contactPerson" required>
+        <el-form-item label="租户名称" prop="tenantName" required>
           <el-input
-            v-model="form.contactPerson"
+            v-model="form.tenantName"
+            placeholder="请输入租户名称"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="联系人" prop="contact" required>
+          <el-input
+            v-model="form.contact"
             placeholder="请输入联系人"
             style="width: 100%"
           />
@@ -118,13 +126,6 @@
             <el-option label="启用" :value="1" />
             <el-option label="禁用" :value="0" />
           </el-select>
-        </el-form-item>
-        <el-form-item label="备注" prop="remark">
-          <el-input
-            v-model="form.remark"
-            placeholder="请输入备注"
-            type="textarea"
-          />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -177,18 +178,19 @@ const formRef = ref(null);
 // 表单数据
 const form = reactive({
   id: '',
-  name: '',
-  code: '',
-  contactPerson: '',
+  tenantCustomId: '',
+  tenantCode: '',
+  tenantName: '',
+  contact: '',
   contactPhone: '',
   status: 1,
-  remark: '',
 });
 
 // 表单验证规则
 const rules = {
-  name: [{ required: true, message: '请输入租户名称', trigger: 'blur' }],
-  contactPerson: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
+  tenantCustomId: [{ required: true, message: '请输入自定义租户ID', trigger: 'blur' }],
+  tenantName: [{ required: true, message: '请输入租户名称', trigger: 'blur' }],
+  contact: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
   contactPhone: [
     { required: true, message: '请输入联系电话', trigger: 'blur' },
   ],
@@ -206,13 +208,7 @@ const { loading: listLoading, execute: getTenantList } = usePaginationApi(
     try {
       const response = await tenantApi.getAll();
       if (response && response.code === 200) {
-        // 适配新的返回值格式，字段名映射
-        tenantList.value = (response.data || []).map((tenant) => ({
-          ...tenant,
-          name: tenant.tenantName,
-          contactPerson: tenant.contact,
-          contactPhone: tenant.contactPhone,
-        }));
+        tenantList.value = response.data || [];
         total.value = tenantList.value.length;
       } else {
         ElMessage.error(response?.msg || '获取租户列表失败');
@@ -244,16 +240,27 @@ const handleAdd = () => {
   Object.keys(form).forEach((key) => {
     form[key] = '';
   });
-  form.status = '1';
+  form.status = 1;
   dialogVisible.value = true;
 };
 
 // 编辑
 const handleEdit = async (row) => {
   dialogTitle.value = '编辑租户';
+  Object.keys(form).forEach((key) => {
+    form[key] = '';
+  });
+  form.status = 1;
   try {
     const response = await tenantApi.getById(row.id);
-    Object.assign(form, response.data);
+    const data = response.data || {};
+    form.id = data.id || '';
+    form.tenantCustomId = data.tenantCustomId || '';
+    form.tenantCode = data.tenantCode || '';
+    form.tenantName = data.tenantName || '';
+    form.contact = data.contact || '';
+    form.contactPhone = data.contactPhone || '';
+    form.status = data.status !== undefined ? data.status : 1;
     dialogVisible.value = true;
   } catch (error) {
     ElMessage.error('获取租户信息失败');

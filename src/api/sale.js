@@ -35,6 +35,10 @@ export const saleQuoteApi = {
   convertToOrder: (id) => {
     return service.post(`${API_PATHS.SALE}/quote/convert/${id}`);
   },
+  // 取消销售报价
+  cancel: (id) => {
+    return service.put(`${API_PATHS.SALE}/quote/${id}/cancel`);
+  },
 };
 
 // 销售订单管理API
@@ -63,8 +67,50 @@ export const saleOrderApi = {
   getByStatus: (status) => {
     return service.get(`${API_PATHS.SALE}/order/status/${status}`);
   },
-  // 审核销售订单
-  audit: (id, approved) => {
-    return service.put(`${API_PATHS.SALE}/order/audit/${id}`, { approved });
+  // 分页查询销售订单
+  getPage: (params) => {
+    return service.post(`${API_PATHS.SALE}/order/page`, params);
+  },
+  // 审核通过销售订单
+  approve: (id, warehouseId) => {
+    return service.put(`${API_PATHS.SALE}/order/${id}/approve`, null, {
+      params: { warehouseId },
+    });
+  },
+  // 拒绝销售订单
+  reject: (id) => {
+    return service.put(`${API_PATHS.SALE}/order/${id}/reject`, null);
+  },
+};
+
+// 销售出库单管理API
+export const saleStockOutApi = {
+  // 分页查询销售出库单
+  getPage: (params) => {
+    return service.post(`${API_PATHS.SALE}/stock-out/page`, params);
+  },
+  // 创建销售出库单
+  create: (data) => {
+    return service.post(`${API_PATHS.SALE}/stock-out`, data);
+  },
+  // 更新销售出库单
+  update: (data) => {
+    return service.put(`${API_PATHS.SALE}/stock-out`, data);
+  },
+  // 删除销售出库单
+  delete: (id) => {
+    return service.delete(`${API_PATHS.SALE}/stock-out/${id}`);
+  },
+  // 根据ID获取销售出库单
+  getById: (id) => {
+    return service.get(`${API_PATHS.SALE}/stock-out/${id}`);
+  },
+  // 审核通过销售出库单
+  approve: (id) => {
+    return service.put(`${API_PATHS.SALE}/stock-out/${id}/approve`);
+  },
+  // 拒绝销售出库单
+  reject: (id) => {
+    return service.put(`${API_PATHS.SALE}/stock-out/${id}/reject`);
   },
 };

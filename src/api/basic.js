@@ -57,7 +57,9 @@ export const materialApi = {
   },
   // 关键词搜索物料
   search: (keyword) => {
-    return service.get(`${API_PATHS.BASIC}/material/search`, { keyword });
+    return service.get(`${API_PATHS.BASIC}/material/search`, {
+      params: { keyword },
+    });
   },
 };
 
@@ -98,6 +100,12 @@ export const customerApi = {
   // 禁用客户
   disable: (id) => {
     return service.put(`${API_PATHS.BASIC}/customer/${id}/disable`);
+  },
+  // 关键词模糊查询客户
+  query: (keyword) => {
+    return service.get(`${API_PATHS.BASIC}/customer/query`, {
+      params: { keyword },
+    });
   },
 };
 
@@ -188,5 +196,11 @@ export const warehouseApi = {
   // 禁用仓库
   disable: (id) => {
     return service.put(`${API_PATHS.BASIC}/warehouse/${id}/disable`);
+  },
+  // 关键词搜索仓库
+  search: (keyword) => {
+    return service.get(`${API_PATHS.BASIC}/warehouse/search`, {
+      params: { keyword },
+    });
   },
 };

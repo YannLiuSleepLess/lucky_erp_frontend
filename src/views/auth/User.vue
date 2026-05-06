@@ -181,6 +181,24 @@
             style="width: 100%"
           />
         </el-form-item>
+        <el-form-item label="角色" prop="roleId">
+          <el-select
+            v-model="form.roleId"
+            placeholder="请选择角色"
+            style="width: 100%"
+            filterable
+            :loading="roleLoading"
+            @filter-change="handleRoleSearch"
+            @focus="handleRoleFocus"
+          >
+            <el-option
+              v-for="role in roleOptions"
+              :key="role.id"
+              :label="role.roleName"
+              :value="role.id"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-select
             v-model="form.status"
@@ -207,7 +225,7 @@ import { ref, reactive, onMounted } from 'vue';
 import { ElMessageBox, ElMessage } from 'element-plus';
 import BaseTable from '../../components/base/BaseTable.vue';
 import BasePagination from '../../components/base/BasePagination.vue';
-import { userApi, deptApi } from '@/api/system';
+import { userApi, deptApi, roleApi } from '@/api/system';
 import { formatDate } from '@/utils/date';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
@@ -242,6 +260,11 @@ const deptTreeData = ref([]);
 // 部门选择器选项
 const deptOptions = ref([]);
 
+// 角色选择器相关
+const roleOptions = ref([]);
+const roleLoading = ref(false);
+const roleLoaded = ref(false);
+
 // 对话框
 const dialogVisible = ref(false);
 const dialogTitle = ref('新增用户');
@@ -258,6 +281,7 @@ const form = reactive({
   phone: '',
   gender: '',
   deptId: '',
+  roleId: '',
   status: '',
   remark: '',
 });
@@ -372,11 +396,17 @@ const handleEdit = async (row) => {
       form.phone = response.data.phone;
       form.email = response.data.email;
       form.gender = response.data.gender;
+      form.roleId = response.data.roleId || '';
       form.status = response.data.status;
 
       // 确保部门数据已加载
       if (deptTreeData.value.length === 0) {
         await getDeptList();
+      }
+
+      // 确保角色数据已加载
+      if (roleOptions.value.length === 0) {
+        await getRoleList();
       }
 
       // 构建部门路径数组，用于el-cascader回显
@@ -490,8 +520,8 @@ const buildDeptTree = (depts) => {
   // 构建树结构
   const rootDepts = [];
   deptMap.forEach((dept) => {
-    if (dept.parentId === '0') {
-      // 根部门
+    if (!dept.parentId || dept.parentId === '0' || dept.parentId === 'null' || dept.parentId === 'undefined') {
+      // 根部门：parentId 为空、null、undefined、'0'、'null'、'undefined'
       rootDepts.push(dept);
     } else {
       // 子部门，添加到父部门的children中
@@ -581,6 +611,38 @@ const getDeptList = async () => {
   }
 };
 
+// 搜索角色
+const handleRoleSearch = async (keyword) => {
+  roleLoading.value = true;
+  try {
+    const response = await roleApi.search(keyword);
+    if (response.code === 200) {
+      roleOptions.value = response.data || [];
+    } else {
+      roleOptions.value = [];
+    }
+  } catch (error) {
+    ElMessage.error('获取角色列表失败');
+    console.error('获取角色列表失败:', error);
+    roleOptions.value = [];
+  } finally {
+    roleLoading.value = false;
+  }
+};
+
+// 获取角色列表（默认加载）
+const getRoleList = async () => {
+  await handleRoleSearch('');
+};
+
+// 角色选择框聚焦时加载数据
+const handleRoleFocus = async () => {
+  if (!roleLoaded.value) {
+    roleLoaded.value = true;
+    await getRoleList();
+  }
+};
+
 // 提交表单
 const handleSubmit = async () => {
   formRef.value.validate(async (valid) => {
@@ -600,6 +662,7 @@ const handleSubmit = async () => {
           email: form.email,
           gender: form.gender,
           deptId: deptId || 0,
+          roleId: form.roleId || 0,
           status: form.status,
         };
 
@@ -629,19 +692,19 @@ const handleSubmit = async () => {
 // 分页
 const handleSizeChange = (size) => {
   pageSize.value = size;
-  currentPage.value = 1; // 重置为第一页
-  getUserList();
+  currentPage.value = 1;
+  getUserList({ page: 1, size });
 };
 
 const handleCurrentChange = (current) => {
   currentPage.value = current;
-  getUserList();
+  getUserList({ page: current, size: pageSize.value });
 };
 
 onMounted(async () => {
   // 检查登录状态，只有登录后才获取数据
   if (requireLogin()) {
-    // 并行获取用户列表和部门列表
+    // 并行获取用户列表和部门列表，角色列表改为在选择框聚焦时加载
     await Promise.all([getUserList(), getDeptList()]);
   }
 });

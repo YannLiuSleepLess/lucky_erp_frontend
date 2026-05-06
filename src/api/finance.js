@@ -43,6 +43,14 @@ export const payableApi = {
   getPaymentRecordPage: (queryParams) => {
     return axios.post(`${API_PATHS.FINANCE}/accounts-payable/payment-record/page`, queryParams);
   },
+  // 分页查询应付账款
+  getPage: (queryParams) => {
+    return axios.post(`${API_PATHS.FINANCE}/accounts-payable/page`, queryParams);
+  },
+  // 获取应付账款统计数据
+  getStatistics: () => {
+    return axios.get(`${API_PATHS.FINANCE}/accounts-payable/statistics`);
+  },
 };
 
 // 应收账款相关API
@@ -86,6 +94,24 @@ export const receivableApi = {
   // 查询所有应收账款
   getAll: () => {
     return axios.get(`${API_PATHS.FINANCE}/accounts-receivable/all`);
+  },
+  // 分页查询应收账款
+  getPage: (queryParams) => {
+    return axios.post(
+      `${API_PATHS.FINANCE}/accounts-receivable/page`,
+      queryParams
+    );
+  },
+  // 分页查询收款记录
+  getCollectionRecordPage: (queryParams) => {
+    return axios.post(
+      `${API_PATHS.FINANCE}/accounts-receivable/collection-record/page`,
+      queryParams
+    );
+  },
+  // 获取应收账款统计数据
+  getStatistics: () => {
+    return axios.get(`${API_PATHS.FINANCE}/accounts-receivable/statistics`);
   },
 };
 

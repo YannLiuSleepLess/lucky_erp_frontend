@@ -19,11 +19,18 @@
                 v-model="searchForm.customerId"
                 placeholder="全部"
                 style="width: 180px"
+                filterable
+                remote
+                :remote-method="searchCustomer"
+                :loading="customerLoading"
               >
                 <el-option label="全部" value="" />
-                <el-option label="华南科技集团" value="1" />
-                <el-option label="华东贸易公司" value="2" />
-                <el-option label="华北电子商城" value="3" />
+                <el-option
+                  v-for="customer in customerList"
+                  :key="customer.id"
+                  :label="customer.customerName"
+                  :value="customer.id"
+                />
               </el-select>
             </div>
             <div class="search-item">
@@ -34,22 +41,13 @@
                 style="width: 120px"
               >
                 <el-option label="全部" value="" />
-                <el-option label="待审核" value="0" />
-                <el-option label="已审核" value="1" />
-                <el-option label="部分出库" value="2" />
+                <el-option label="待审核" value="1" />
+                <el-option label="已审核" value="2" />
                 <el-option label="已完成" value="3" />
                 <el-option label="已取消" value="4" />
               </el-select>
             </div>
-            <div class="search-item">
-              <label class="search-label">下单日期</label>
-              <el-date-picker
-                v-model="searchForm.orderDate"
-                type="date"
-                placeholder="请选择下单日期"
-                style="width: 200px"
-              />
-            </div>
+
             <div class="search-btns">
               <el-button type="primary" @click="handleSearch">查询</el-button>
               <el-button @click="resetForm">重置</el-button>
@@ -79,41 +77,22 @@
               </template>
             </el-table-column>
             <el-table-column prop="customerName" label="客户" />
-            <el-table-column prop="totalAmount" label="订单金额" width="120">
+            <el-table-column prop="totalAmount" label="订单金额" width="140">
               <template #default="scope">
                 ¥{{
-                  scope.row.totalAmount.toLocaleString('zh-CN', {
+                  (scope.row.totalAmount || 0).toLocaleString('zh-CN', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })
                 }}
               </template>
             </el-table-column>
-            <el-table-column
-              prop="outboundAmount"
-              label="已出库金额"
-              width="120"
-            >
+            <el-table-column prop="saleDate" label="下单时间" width="180">
               <template #default="scope">
-                ¥{{
-                  scope.row.outboundAmount.toLocaleString('zh-CN', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })
-                }}
+                {{ formatDate(scope.row.saleDate) }}
               </template>
             </el-table-column>
-            <el-table-column
-              prop="materialQuantity"
-              label="物料数量"
-              width="100"
-            />
-            <el-table-column prop="orderDate" label="下单日期" width="120" />
-            <el-table-column
-              prop="expectedDelivery"
-              label="预计发货"
-              width="120"
-            />
+            <el-table-column prop="remark" label="备注" width="200" show-overflow-tooltip />
             <el-table-column prop="status" label="订单状态" width="100">
               <template #default="scope">
                 <span
@@ -124,28 +103,21 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="creator" label="创建人" width="100" />
             <template #action="{ row }">
               <div class="action-btns">
-                <template v-if="row.status === '0'">
-                  <span class="action-link" @click="handleApprove(row)"
-                    >审核</span
-                  >
-                  <span class="action-link" @click="handleEdit(row)">编辑</span>
+                <template v-if="row.status === 1">
+                  <span class="action-link" @click="handleView(row)">详情</span>
                   <span class="action-link danger" @click="handleDelete(row.id)"
                     >删除</span
                   >
                 </template>
-                <template v-else-if="row.status === '1'">
-                  <span class="action-link" @click="handleOutbound(row)"
-                    >出库</span
-                  >
+                <template v-else-if="row.status === 2">
                   <span class="action-link" @click="handleView(row)">详情</span>
-                </template>
-                <template v-else-if="row.status === '2'">
                   <span class="action-link" @click="handleOutbound(row)"
                     >出库</span
                   >
+                </template>
+                <template v-else-if="row.status === 3">
                   <span class="action-link" @click="handleView(row)">详情</span>
                 </template>
                 <template v-else>
@@ -178,20 +150,27 @@
           />
         </el-form-item>
         <el-form-item label="客户名称" prop="customerId">
-          <el-select v-model="form.customerId" placeholder="请选择客户">
+          <el-select
+            v-model="form.customerId"
+            placeholder="请选择客户"
+            filterable
+            remote
+            :remote-method="searchCustomer"
+            :loading="customerLoading"
+          >
             <el-option
               v-for="customer in customerList"
               :key="customer.id"
-              :label="customer.name"
+              :label="customer.customerName"
               :value="customer.id"
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="订单日期" prop="orderDate">
+        <el-form-item label="订单时间" prop="orderDate">
           <el-date-picker
             v-model="form.orderDate"
-            type="date"
-            placeholder="请选择订单日期"
+            type="datetime"
+            placeholder="请选择订单时间"
             style="width: 200px"
           />
         </el-form-item>
@@ -209,11 +188,16 @@
                 <el-select
                   v-model="scope.row.materialId"
                   placeholder="请选择物料"
+                  filterable
+                  remote
+                  :remote-method="searchMaterial"
+                  :loading="materialLoading"
+                  @change="handleMaterialChange(scope.row, scope.row.materialId)"
                 >
                   <el-option
                     v-for="material in materialList"
                     :key="material.id"
-                    :label="material.name"
+                    :label="material.materialName"
                     :value="material.id"
                   />
                 </el-select>
@@ -277,19 +261,135 @@
         </span>
       </template>
     </el-dialog>
+
+    <!-- 订单详情对话框 -->
+    <el-dialog v-model="detailDialogVisible" title="订单详情" width="900px">
+      <div class="order-detail">
+        <div class="detail-section">
+          <h4 class="section-title">基本信息</h4>
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="订单编号">
+              {{ orderDetail.orderNo }}
+            </el-descriptions-item>
+            <el-descriptions-item label="客户名称">
+              {{ orderDetail.customerName }}
+            </el-descriptions-item>
+            <el-descriptions-item label="下单时间">
+              {{ formatDate(orderDetail.saleDate) }}
+            </el-descriptions-item>
+            <el-descriptions-item label="订单状态">
+              <span
+                class="status-tag"
+                :class="getStatusClass(orderDetail.status)"
+              >
+                {{ getStatusText(orderDetail.status) }}
+              </span>
+            </el-descriptions-item>
+            <el-descriptions-item label="订单金额" :span="2">
+              <span class="total-amount">
+                ¥{{
+                  (orderDetail.totalAmount || 0).toLocaleString('zh-CN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })
+                }}
+              </span>
+            </el-descriptions-item>
+          </el-descriptions>
+        </div>
+
+        <div class="detail-section" v-if="orderDetail.remark">
+          <h4 class="section-title">备注</h4>
+          <div class="remark-content">{{ orderDetail.remark }}</div>
+        </div>
+
+        <div class="detail-section">
+          <h4 class="section-title">订单明细</h4>
+          <el-table :data="orderDetail.items" style="width: 100%" border :show-overflow-tooltip="true">
+            <el-table-column prop="id" label="序号" width="80" type="index" />
+            <el-table-column prop="materialCode" label="物料编码" width="140" />
+            <el-table-column prop="materialName" label="物料名称" width="180" />
+            <el-table-column prop="specification" label="规格" width="120" />
+            <el-table-column prop="unit" label="单位" width="80" />
+            <el-table-column prop="quantity" label="数量" width="120">
+              <template #default="scope">
+                {{ (scope.row.quantity || 0).toLocaleString() }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="unitPrice" label="单价" width="120">
+              <template #default="scope">
+                ¥{{
+                  (scope.row.unitPrice || 0).toLocaleString('zh-CN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })
+                }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="subtotal" label="小计" width="120">
+              <template #default="scope">
+                ¥{{
+                  (scope.row.subtotal || 0).toLocaleString('zh-CN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })
+                }}
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button v-if="orderDetail.status === 1" type="primary" @click="openAuditDialog">审核通过</el-button>
+          <el-button v-if="orderDetail.status === 1" type="danger" @click="handleReject">拒绝</el-button>
+          <el-button @click="detailDialogVisible = false">关闭</el-button>
+        </span>
+      </template>
+    </el-dialog>
+
+    <!-- 审核弹窗 -->
+    <el-dialog v-model="auditDialogVisible" title="审核销售订单" width="400px">
+      <div class="audit-form">
+        <el-form-item label="选择出库仓库" class="required">
+          <el-select
+            v-model="selectedWarehouseId"
+            placeholder="请输入关键词搜索仓库"
+            style="width: 100%"
+            filterable
+            remote
+            :remote-method="handleWarehouseSearch"
+          >
+            <el-option
+              v-for="warehouse in warehouseList"
+              :key="warehouse.id"
+              :label="`${warehouse.warehouseName}（编码: ${warehouse.warehouseCode}）`"
+              :value="warehouse.id"
+            />
+          </el-select>
+        </el-form-item>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="auditDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmAudit">确定审核</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, onMounted, onUnmounted } from 'vue';
 import { ElMessageBox, ElMessage } from 'element-plus';
 import BaseTable from '../../components/base/BaseTable.vue';
 import BasePagination from '../../components/base/BasePagination.vue';
 import { saleOrderApi as orderApi } from '@/api/sale';
-import { customerApi, materialApi } from '@/api/basic';
+import { customerApi, materialApi, warehouseApi } from '@/api/basic';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
+import { formatDate } from '../../utils/date';
 
 // 认证检查
 const { requireLogin } = useAuth();
@@ -297,14 +397,9 @@ const { requireLogin } = useAuth();
 // 搜索表单
 const searchForm = reactive({
   orderNo: '',
-  customerName: '',
+  customerId: '',
   status: '',
 });
-
-// 分页参数
-const currentPage = ref(1);
-const pageSize = ref(10);
-const total = ref(100);
 
 // 表格数据
 const orderList = ref([]);
@@ -316,6 +411,20 @@ const selectedRows = ref([]);
 const dialogVisible = ref(false);
 const dialogTitle = ref('新增销售订单');
 const formRef = ref(null);
+
+// 详情对话框
+const detailDialogVisible = ref(false);
+const orderDetail = reactive({
+  id: '',
+  orderNo: '',
+  saleDate: '',
+  customerId: '',
+  customerName: '',
+  totalAmount: 0,
+  status: '',
+  remark: '',
+  items: [],
+});
 
 // 表单数据
 const form = reactive({
@@ -331,13 +440,27 @@ const form = reactive({
 // 客户列表
 const customerList = ref([]);
 
+// 客户搜索加载状态
+const customerLoading = ref(false);
+
 // 物料列表
 const materialList = ref([]);
+
+// 物料搜索加载状态
+const materialLoading = ref(false);
+
+// 仓库列表
+const warehouseList = ref([]);
+
+// 审核弹窗
+const auditDialogVisible = ref(false);
+const selectedWarehouseId = ref('');
+const orderIdToAudit = ref('');
 
 // 获取客户列表
 const { execute: getCustomers } = useApi(async () => {
   try {
-    const response = await customerApi.getList();
+    const response = await customerApi.query('');
     if (response.code === 200) {
       customerList.value = response.data;
     }
@@ -346,10 +469,25 @@ const { execute: getCustomers } = useApi(async () => {
   }
 });
 
+// 搜索客户
+const searchCustomer = async (keyword) => {
+  customerLoading.value = true;
+  try {
+    const response = await customerApi.query(keyword);
+    if (response.code === 200) {
+      customerList.value = response.data;
+    }
+  } catch (error) {
+    console.error('搜索客户失败:', error);
+  } finally {
+    customerLoading.value = false;
+  }
+};
+
 // 获取物料列表
 const { execute: getMaterials } = useApi(async () => {
   try {
-    const response = await materialApi.getList();
+    const response = await materialApi.search('');
     if (response.code === 200) {
       materialList.value = response.data;
     }
@@ -358,25 +496,50 @@ const { execute: getMaterials } = useApi(async () => {
   }
 });
 
+// 搜索物料
+const searchMaterial = async (keyword) => {
+  materialLoading.value = true;
+  try {
+    const response = await materialApi.search(keyword);
+    if (response.code === 200) {
+      materialList.value = response.data;
+    }
+  } catch (error) {
+    console.error('搜索物料失败:', error);
+  } finally {
+    materialLoading.value = false;
+  }
+};
+
+// 物料选择变化处理
+const handleMaterialChange = (item, materialId) => {
+  const material = materialList.value.find(m => String(m.id) === String(materialId));
+  if (material) {
+    item.spec = material.spec || '';
+    item.unit = material.unit || '';
+    item.price = material.saleReferencePrice || 0;
+    calculateSubtotal(item);
+  }
+};
+
 // 表单验证规则
 const rules = {
   customerId: [{ required: true, message: '请选择客户', trigger: 'blur' }],
-  orderDate: [{ required: true, message: '请选择订单日期', trigger: 'blur' }],
+  orderDate: [{ required: true, message: '请选择订单时间', trigger: 'blur' }],
   items: [{ required: true, message: '请添加订单明细', trigger: 'blur' }],
 };
 
 // 获取状态类名
 const getStatusClass = (status) => {
-  switch (status) {
-    case '0':
+  const statusNum = Number(status);
+  switch (statusNum) {
+    case 1:
       return 'status-warning';
-    case '1':
-      return 'status-processing';
-    case '2':
-      return 'status-processing';
-    case '3':
+    case 2:
       return 'status-success';
-    case '4':
+    case 3:
+      return 'status-success';
+    case 4:
       return 'status-error';
     default:
       return '';
@@ -385,16 +548,15 @@ const getStatusClass = (status) => {
 
 // 获取状态文本
 const getStatusText = (status) => {
-  switch (status) {
-    case '0':
+  const statusNum = Number(status);
+  switch (statusNum) {
+    case 1:
       return '待审核';
-    case '1':
+    case 2:
       return '已审核';
-    case '2':
-      return '部分出库';
-    case '3':
+    case 3:
       return '已完成';
-    case '4':
+    case 4:
       return '已取消';
     default:
       return '';
@@ -402,23 +564,38 @@ const getStatusText = (status) => {
 };
 
 // 分页API调用
-const { loading: listLoading, execute: getOrders } = usePaginationApi(
+const {
+  loading: listLoading,
+  total,
+  currentPage,
+  pageSize,
+  execute: getOrders,
+  handleCurrentChange,
+  handleSizeChange,
+  resetPagination,
+} = usePaginationApi(
   async (params) => {
     try {
-      let response;
-      if (searchForm.status) {
-        // 根据状态获取订单列表
-        response = await orderApi.getByStatus(searchForm.status);
-      } else if (searchForm.customerId) {
-        // 根据客户ID获取订单列表
-        response = await orderApi.getByCustomerId(searchForm.customerId);
-      } else {
-        // 这里需要根据实际后端接口实现，暂时使用状态为0的接口
-        response = await orderApi.getByStatus(0);
+      const requestParams = {
+        orderNo: searchForm.orderNo,
+        pageNum: params.page,
+        pageSize: params.size,
+        orderBy: '',
+        orderDirection: ''
+      };
+
+      if (searchForm.customerId) {
+        requestParams.customerId = Number(searchForm.customerId);
       }
 
+      if (searchForm.status !== '') {
+        requestParams.status = Number(searchForm.status);
+      }
+
+      const response = await orderApi.getPage(requestParams);
+
       if (response.code === 200) {
-        orderList.value = response.data;
+        orderList.value = response.data.list || [];
       }
       return response;
     } catch (error) {
@@ -488,8 +665,19 @@ const handleView = async (row) => {
   try {
     const response = await orderApi.getById(row.id);
     if (response.code === 200) {
-      // 这里可以打开详情对话框或跳转到详情页面
-      console.log('查看订单:', response.data);
+      const data = response.data;
+      // 填充详情数据
+      orderDetail.id = data.id;
+      orderDetail.orderNo = data.orderNo;
+      orderDetail.saleDate = data.saleDate;
+      orderDetail.customerId = data.customerId;
+      orderDetail.customerName = data.customerName;
+      orderDetail.totalAmount = data.totalAmount;
+      orderDetail.status = data.status;
+      orderDetail.remark = data.remark;
+      orderDetail.items = data.items || [];
+      // 打开详情对话框
+      detailDialogVisible.value = true;
     }
   } catch (error) {
     console.error('获取订单详情失败:', error);
@@ -497,28 +685,75 @@ const handleView = async (row) => {
   }
 };
 
-// 审核
-const handleApprove = (row) => {
-  ElMessageBox.confirm('确定要审核该订单吗？', '提示', {
+// 获取物料名称
+const getMaterialName = (materialId) => {
+  if (!materialId) return '-';
+  const material = materialList.value.find((m) => m.id === materialId);
+  return material ? material.materialName : '-';
+};
+
+// 打开审核弹窗
+const openAuditDialog = () => {
+  orderIdToAudit.value = orderDetail.id;
+  selectedWarehouseId.value = '';
+  handleWarehouseSearch('');
+  auditDialogVisible.value = true;
+};
+
+// 仓库搜索
+const handleWarehouseSearch = async (keyword) => {
+  try {
+    const response = await warehouseApi.search(keyword || '');
+    if (response.code === 200) {
+      warehouseList.value = response.data;
+    }
+  } catch (error) {
+    console.error('搜索仓库失败:', error);
+  }
+};
+
+// 确认审核
+const confirmAudit = async () => {
+  if (!selectedWarehouseId.value) {
+    ElMessage.error('请选择出库仓库');
+    return;
+  }
+
+  try {
+    const response = await orderApi.approve(orderIdToAudit.value, selectedWarehouseId.value);
+    if (response.code === 200) {
+      ElMessage.success('审核成功');
+      auditDialogVisible.value = false;
+      detailDialogVisible.value = false;
+      getOrders();
+    }
+  } catch (error) {
+    console.error('审核订单失败:', error);
+    ElMessage.error('审核失败');
+  }
+};
+
+// 拒绝订单
+const handleReject = () => {
+  ElMessageBox.confirm('确定要拒绝该订单吗？', '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
-    type: 'info',
+    type: 'warning',
   })
     .then(async () => {
       try {
-        const response = await orderApi.audit(row.id, true);
+        const response = await orderApi.reject(orderDetail.id);
         if (response.code === 200) {
-          ElMessage.success('审核成功');
+          ElMessage.success('已拒绝');
+          detailDialogVisible.value = false;
           getOrders();
         }
       } catch (error) {
-        console.error('审核订单失败:', error);
-        ElMessage.error('审核失败');
+        console.error('拒绝订单失败:', error);
+        ElMessage.error('拒绝失败');
       }
     })
-    .catch(() => {
-      // 取消操作
-    });
+    .catch(() => {});
 };
 
 // 出库
@@ -684,16 +919,7 @@ const handleSubmit = async () => {
   });
 };
 
-// 分页
-const handleSizeChange = (size) => {
-  pageSize.value = size;
-  getOrders();
-};
 
-const handleCurrentChange = (current) => {
-  currentPage.value = current;
-  getOrders();
-};
 
 onMounted(async () => {
   // 检查登录状态，只有登录后才获取数据
@@ -702,6 +928,14 @@ onMounted(async () => {
     await getMaterials();
     await getOrders();
   }
+});
+
+// 组件卸载时的清理逻辑
+onUnmounted(() => {
+  // 关闭所有弹窗以防止 DOM 操作错误
+  dialogVisible.value = false;
+  detailDialogVisible.value = false;
+  // 清理任何正在进行的异步操作
 });
 </script>
 
@@ -848,5 +1082,44 @@ onMounted(async () => {
 .pagination-btn:disabled:hover {
   color: #c0c4cc;
   border-color: #dcdfe6;
+}
+
+.order-detail {
+  padding: 10px 0;
+}
+
+.detail-section {
+  margin-bottom: 24px;
+}
+
+.section-title {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+  border-left: 4px solid #409eff;
+  padding-left: 12px;
+}
+
+.total-amount {
+  font-size: 18px;
+  font-weight: 600;
+  color: #f56c6c;
+}
+
+.remark-content {
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  color: #606266;
+  line-height: 1.6;
+}
+
+/* el-descriptions 文本省略 */
+:deep(.el-descriptions__cell) {
+  max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

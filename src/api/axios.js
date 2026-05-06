@@ -67,16 +67,30 @@ service.interceptors.request.use(
     // 获取token
     const token = localStorage.getItem('token');
 
-    // 定义公共接口（不需要token和租户ID）
-    const publicUrls = ['/api/auth/tenant'];
-    const isPublicUrl = publicUrls.some((url) => config.url.includes(url));
+    // 判断是否为获取租户列表（公共接口，不需要token和租户ID）
+    const isGetTenantList =
+      config.url === '/api/auth/tenant' &&
+      config.method.toLowerCase() === 'get';
 
-    // 公共接口：不传递租户ID和token
-    if (isPublicUrl) {
+    // 判断是否为租户写操作（新增/修改/删除租户）
+    const isTenantWriteOperation =
+      config.url.includes('/api/auth/tenant') &&
+      ['post', 'put', 'delete'].includes(config.method.toLowerCase());
+
+    // 公共接口（获取租户列表）：不传递租户ID和token
+    if (isGetTenantList) {
       return config;
     }
 
-    // 非公共接口：添加租户ID请求头（值为tenantCustomId）
+    // 租户写操作：只传递token，不传递租户ID
+    if (isTenantWriteOperation) {
+      if (token) {
+        config.headers['Authorization'] = `Bearer ${token}`;
+      }
+      return config;
+    }
+
+    // 其他接口：添加租户ID请求头（值为tenantCustomId）
     const tenantCustomId = getTenantCustomId();
     if (tenantCustomId) {
       config.headers['X-Tenant-Id'] = tenantCustomId;

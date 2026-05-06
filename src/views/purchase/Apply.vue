@@ -18,11 +18,14 @@
             @select="handleSelectUser"
           >
             <template #default="{ item }">
-              <div class="user-item">
-                <div class="user-name">{{ item.name }}</div>
-                <div class="user-account">账号: {{ item.account }}</div>
+            <div class="user-item">
+              <div class="user-name">{{ item.name }}</div>
+              <div class="user-info">
+                <span class="user-account">账号: {{ item.account }}</span>
+                <span class="user-dept" v-if="item.deptName">部门: {{ item.deptName }}</span>
               </div>
-            </template>
+            </div>
+          </template>
           </el-autocomplete>
         </el-form-item>
         <el-form-item label="状态">
@@ -31,6 +34,16 @@
             <el-option label="待审核" value="1" />
             <el-option label="已审核" value="2" />
             <el-option label="已拒绝" value="3" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="执行状态">
+          <el-select v-model="searchForm.executionStatus" placeholder="全部" style="width: 100px">
+            <el-option label="全部" value="" />
+            <el-option label="未开始" value="1" />
+            <el-option label="处理中" value="2" />
+            <el-option label="全部完成" value="3" />
+            <el-option label="部分拒绝" value="4" />
+            <el-option label="全部拒绝" value="5" />
           </el-select>
         </el-form-item>
         <el-form-item>
@@ -61,7 +74,13 @@
           action-width="140"
           @selection-change="handleSelectionChange"
         >
-          <el-table-column prop="applyCode" label="申请编号" width="260" />
+          <el-table-column prop="applyCode" label="申请编号" width="180">
+            <template #default="scope">
+              <el-link type="primary" @click="handleDetail(scope.row.id)">
+                {{ scope.row.applyCode }}
+              </el-link>
+            </template>
+          </el-table-column>
           <el-table-column prop="applicantName" label="申请人" width="220" />
           <el-table-column prop="applyDate" label="申请日期" width="180">
             <template #default="scope">
@@ -70,10 +89,17 @@
           </el-table-column>
           <el-table-column prop="totalAmount" label="总金额" width="120" />
           <el-table-column prop="remark" label="备注" min-width="200" />
-          <el-table-column prop="status" label="状态" width="100">
+          <el-table-column prop="status" label="审核状态" width="100">
             <template #default="scope">
               <el-tag :type="getStatusType(scope.row.status)">
                 {{ getStatusText(scope.row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="executionStatus" label="执行状态" width="100">
+            <template #default="scope">
+              <el-tag :type="getExecutionStatusType(scope.row.executionStatus)">
+                {{ getExecutionStatusText(scope.row.executionStatus) }}
               </el-tag>
             </template>
           </el-table-column>
@@ -87,12 +113,6 @@
                 v-if="String(row.status) === '1'"
                 @click="handleEdit(row)"
                 >编辑</span
-              >
-              <span
-                class="action-link"
-                v-if="String(row.status) === '1'"
-                @click="handleAudit(row)"
-                >审核</span
               >
               <span class="action-link danger" @click="handleDelete(row.id)"
                 >删除</span
@@ -166,52 +186,76 @@
     </el-dialog>
 
     <!-- 查看详情对话框 -->
-    <el-dialog v-model="detailDialogVisible" :title="`采购申请详情 - ${detailData?.applyNo || ''}`" width="800px">
-      <div class="detail-header">
-        <div class="detail-title">
-          <div><el-tag :type="getStatusType(detailData?.auditStatus)">{{ getStatusText(detailData?.auditStatus) }}</el-tag></div>
-        </div>
-      </div>
-      <div class="detail-form">
-        <div class="form-item">
-          <label class="form-label">申请编号</label>
-          <div class="form-control">{{ detailData?.applyNo || '-' }}</div>
-        </div>
-        <div class="form-item">
-          <label class="form-label">申请日期</label>
-          <div class="form-control">{{ formatDate(detailData?.applyDate) || '-' }}</div>
-        </div>
-        <div class="form-item">
-          <label class="form-label">申请人</label>
-          <div class="form-control">{{ detailData?.applicantName || '-' }}</div>
-        </div>
-        <div class="form-item">
-          <label class="form-label">总金额</label>
-          <div class="form-control" style="color: #f5222d; font-weight: 600;">¥{{ detailData?.totalAmount || 0 }}</div>
-        </div>
-        <div class="form-item">
-          <label class="form-label">备注</label>
-          <div class="form-control">{{ detailData?.remark || '-' }}</div>
+    <el-dialog v-model="detailDialogVisible" title="采购申请详情" width="900px">
+      <div class="apply-detail">
+        <div class="detail-section">
+          <h4 class="section-title">基本信息</h4>
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="申请编号">
+              {{ detailData?.applyNo || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="申请日期">
+              {{ formatDate(detailData?.applyDate) || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="申请人">
+              {{ detailData?.applicantName || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="总金额">
+              <span class="total-amount">¥{{ detailData?.totalAmount || 0 }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="审核状态">
+              <el-tag :type="getStatusType(detailData?.auditStatus)">
+                {{ getStatusText(detailData?.auditStatus) }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="执行状态">
+              <el-tag :type="getExecutionStatusType(detailData?.executionStatus)">
+                {{ getExecutionStatusText(detailData?.executionStatus) }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="备注" :span="2">
+              {{ detailData?.remark || '-' }}
+            </el-descriptions-item>
+          </el-descriptions>
         </div>
 
-        <!-- 申请明细列表 -->
-        <div class="form-item full-width">
-          <label class="form-label">申请明细</label>
-          <div class="form-control">
-            <el-table :data="detailData?.items || []" style="width: 100%">
-              <el-table-column prop="materialCode" label="物料编码" width="150" />
-              <el-table-column prop="materialName" label="物料名称" width="180" />
-              <el-table-column prop="specification" label="规格" width="120" />
-              <el-table-column prop="unit" label="单位" width="80" />
-              <el-table-column prop="applyQuantity" label="申请数量" width="120" />
-              <el-table-column prop="purpose" label="用途" min-width="150" />
-            </el-table>
-          </div>
+        <div class="detail-section">
+          <h4 class="section-title">申请明细</h4>
+          <el-table :data="detailData?.items || []" style="width: 100%" border>
+            <el-table-column type="index" label="序号" width="80" />
+            <el-table-column prop="materialCode" label="物料编码" width="150" />
+            <el-table-column prop="materialName" label="物料名称" width="180" />
+            <el-table-column prop="specification" label="规格" width="120">
+              <template #default="scope">
+                {{ scope.row.specification || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="unit" label="单位" width="80">
+              <template #default="scope">
+                {{ scope.row.unit || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="applyQuantity" label="申请数量" width="120">
+              <template #default="scope">
+                {{ (scope.row.applyQuantity || 0).toLocaleString() }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="purpose" label="用途" min-width="150">
+              <template #default="scope">
+                {{ scope.row.purpose || '-' }}
+              </template>
+            </el-table-column>
+          </el-table>
         </div>
       </div>
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="detailDialogVisible = false">关闭</el-button>
+          <el-button 
+            v-if="String(detailData?.auditStatus) === '1'"
+            type="primary" 
+            @click="handleAuditFromDetail"
+          >审核</el-button>
         </span>
       </template>
     </el-dialog>
@@ -236,6 +280,8 @@ import { useAuth } from '../../hooks/useAuth';
 import {
   PURCHASE_APPLY_STATUS_TEXT,
   PURCHASE_APPLY_STATUS_TYPE,
+  PURCHASE_APPLY_EXECUTION_STATUS_TEXT,
+  PURCHASE_APPLY_EXECUTION_STATUS_TYPE,
 } from '../../constants/status';
 
 // 状态管理
@@ -248,6 +294,7 @@ const searchForm = reactive({
   applyCode: '',
   applicant: '',
   status: '',
+  executionStatus: '',
 });
 
 // 分页参数
@@ -274,6 +321,7 @@ const { loading: listLoading, execute: getApplies } = usePaginationApi(
       applyCode: searchForm.applyCode,
       applicant: searchForm.applicant,
       auditStatus: searchForm.status,
+      executionStatus: searchForm.executionStatus,
     });
 
     if (res.code === 200) {
@@ -286,6 +334,7 @@ const { loading: listLoading, execute: getApplies } = usePaginationApi(
         totalAmount: item.totalAmount,
         remark: item.remark,
         status: item.auditStatus,
+        executionStatus: item.executionStatus,
       }));
 
       total.value = Number(res.data.total);
@@ -383,6 +432,7 @@ const queryUsers = async (queryString, callback) => {
         id: item.id,
         name: item.name,
         account: item.account,
+        deptName: item.deptName || '',
       }));
       callback(suggestions);
     } else {
@@ -432,6 +482,16 @@ const getStatusText = (status) => {
 // 获取状态类型
 const getStatusType = (status) => {
   return PURCHASE_APPLY_STATUS_TYPE[status] || 'info';
+};
+
+// 获取执行状态文本
+const getExecutionStatusText = (status) => {
+  return PURCHASE_APPLY_EXECUTION_STATUS_TEXT[status] || status;
+};
+
+// 获取执行状态类型
+const getExecutionStatusType = (status) => {
+  return PURCHASE_APPLY_EXECUTION_STATUS_TYPE[status] || 'info';
 };
 
 // 搜索
@@ -526,6 +586,16 @@ const handleDetail = async (id) => {
   }
 };
 
+// 从详情页打开审核弹窗
+const handleAuditFromDetail = () => {
+  if (detailData.value) {
+    currentAuditRow.value = detailData.value;
+    auditResult.value = '2'; // 默认通过
+    auditRemark.value = '';
+    auditDialogVisible.value = true;
+  }
+};
+
 // 打开审核对话框
 const handleAudit = (row) => {
   currentAuditRow.value = row;
@@ -554,6 +624,13 @@ const handleAuditSubmit = async () => {
     if (res.code === 200) {
       ElMessage.success('审核成功');
       auditDialogVisible.value = false;
+      // 同时更新详情数据（如果详情弹窗打开）
+      if (detailDialogVisible.value && detailData.value?.id === currentAuditRow.value.id) {
+        const refreshRes = await purchaseApplyApi.getById(currentAuditRow.value.id);
+        if (refreshRes.code === 200) {
+          detailData.value = refreshRes.data;
+        }
+      }
       getApplies();
     } else {
       ElMessage.error(res.message || '审核失败');
@@ -641,10 +718,9 @@ const handleCurrentChange = (current) => {
 
 // 初始化
 onMounted(() => {
-  // 检查登录状态
-  requireLogin();
-  // 获取采购申请列表
-  getApplies();
+  if (requireLogin()) {
+    getApplies();
+  }
 });
 </script>
 
@@ -817,6 +893,37 @@ onMounted(() => {
   line-height: 1.5;
 }
 
+.apply-detail {
+  padding: 10px 0;
+}
+
+.detail-section {
+  margin-bottom: 24px;
+}
+
+.section-title {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+  border-left: 4px solid #409eff;
+  padding-left: 12px;
+}
+
+.total-amount {
+  font-size: 18px;
+  font-weight: 600;
+  color: #f56c6c;
+}
+
+.remark-content {
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  color: #606266;
+  line-height: 1.6;
+}
+
 /* 用户选择下拉项样式 */
 .user-item {
   padding: 8px 0;
@@ -829,7 +936,18 @@ onMounted(() => {
   margin-bottom: 4px;
 }
 
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .user-account {
+  font-size: 12px;
+  color: #999;
+}
+
+.user-dept {
   font-size: 12px;
   color: #999;
 }

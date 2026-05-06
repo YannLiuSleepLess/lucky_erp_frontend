@@ -973,10 +973,9 @@ const handleCurrentChange = (current) => {
 
 // 初始化
 onMounted(() => {
-  // 检查登录状态
-  requireLogin();
-  // 获取物料列表
-  getProducts();
+  if (requireLogin()) {
+    getProducts();
+  }
 });
 </script>
 

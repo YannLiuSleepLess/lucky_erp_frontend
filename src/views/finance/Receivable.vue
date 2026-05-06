@@ -5,26 +5,26 @@
       <div class="stat-cards">
         <div class="stat-card">
           <div class="stat-card-title">应收总额</div>
-          <div class="stat-card-value">¥2,568,450.00</div>
+          <div class="stat-card-value">{{ formatAmount(statistics.totalReceivableAmount) }}</div>
           <div class="stat-card-footer">
-            本月新增 <span class="up">¥458,600.00</span>
+            本月新增 <span class="up">{{ formatAmount(statistics.monthlyNewReceivableAmount) }}</span>
           </div>
         </div>
         <div class="stat-card">
           <div class="stat-card-title">已收金额</div>
-          <div class="stat-card-value">¥1,856,200.00</div>
+          <div class="stat-card-value">{{ formatAmount(statistics.totalCollectedAmount) }}</div>
           <div class="stat-card-footer">
-            本月收款 <span class="up">¥325,000.00</span>
+            本月收款 <span class="up">{{ formatAmount(statistics.monthlyCollectedAmount) }}</span>
           </div>
         </div>
         <div class="stat-card">
           <div class="stat-card-title">未收金额</div>
-          <div class="stat-card-value">¥712,250.00</div>
-          <div class="stat-card-footer">占比 27.7%</div>
+          <div class="stat-card-value">{{ formatAmount(statistics.totalUncollectedAmount) }}</div>
+          <div class="stat-card-footer">占比 {{ statistics.uncollectedRatio }}%</div>
         </div>
         <div class="stat-card">
           <div class="stat-card-title">逾期金额</div>
-          <div class="stat-card-value" style="color: #f5222d">¥158,000.00</div>
+          <div class="stat-card-value" style="color: #f5222d">{{ formatAmount(statistics.overdueAmount) }}</div>
           <div class="stat-card-footer">
             <span class="down">需要及时催收</span>
           </div>
@@ -156,6 +156,9 @@
         <el-form-item label="已收金额" prop="receivedAmount">
           <el-input v-model="receiveForm.receivedAmount" :disabled="true" />
         </el-form-item>
+        <el-form-item label="未收金额" prop="unreceivedAmount">
+          <el-input v-model="receiveForm.unreceivedAmount" :disabled="true" />
+        </el-form-item>
         <el-form-item label="本次收款金额" prop="receiveAmount">
           <el-input
             v-model.number="receiveForm.receiveAmount"
@@ -223,11 +226,6 @@ const searchForm = reactive({
   isOverdue: '',
 });
 
-// 分页参数
-const currentPage = ref(1);
-const pageSize = ref(10);
-const total = ref(45);
-
 // 表格数据
 const receivableList = ref([]);
 
@@ -242,6 +240,7 @@ const receiveForm = reactive({
   customerName: '',
   totalAmount: '',
   receivedAmount: '',
+  unreceivedAmount: '',
   receiveAmount: 0,
   receiveDate: '',
   receiveMethod: '',
@@ -308,37 +307,42 @@ const resetForm = () => {
 };
 
 // 分页API调用
-const { loading: listLoading, execute: getReceivables } = usePaginationApi(
+const {
+  loading: listLoading,
+  total,
+  currentPage,
+  pageSize,
+  execute: getReceivables,
+  handleCurrentChange,
+  handleSizeChange,
+  resetPagination,
+} = usePaginationApi(
   async (params) => {
     try {
-      let response;
-      if (searchForm.customerId) {
-        // 根据客户ID查询
-        response = await receivableApi.getByCustomer(searchForm.customerId);
-      } else {
-        // 查询所有
-        response = await receivableApi.getAll();
-      }
+      const queryParams = {
+        receivableNo: searchForm.billNo || undefined,
+        customerId: searchForm.customerId ? parseInt(searchForm.customerId) : undefined,
+        status: searchForm.status ? parseInt(searchForm.status) : undefined,
+        pageNum: params.page,
+        pageSize: params.size,
+      };
 
-      // 处理响应数据
+      const response = await receivableApi.getPage(queryParams);
+
       if (response && response.code === 200) {
-        const data = response.data;
-        // 转换数据格式以匹配前端表格
-        receivableList.value = (Array.isArray(data) ? data : [data]).map(
-          (item) => ({
-            id: item.id,
-            billNo: item.receivableNo,
-            customerName: item.customerName || '未知客户', // 假设后端返回了customerName
-            totalAmount: `¥${item.receivableAmount?.toFixed(2) || '0.00'}`,
-            receivedAmount: `¥${item.receivedAmount?.toFixed(2) || '0.00'}`,
-            unreceivedAmount: `¥${item.unreceivedAmount?.toFixed(2) || '0.00'}`,
-            billDate: formatDate(item.dueDate),
-            dueDate: formatDate(item.dueDate),
-            status: item.status.toString(),
-            isOverdue: false, // 暂时默认未逾期，实际应根据当前日期和到期日期计算
-          })
-        );
-        total.value = receivableList.value.length;
+        const pageData = response.data;
+        receivableList.value = (pageData.list || []).map((item) => ({
+          id: item.id,
+          billNo: item.receivableNo,
+          customerName: item.customerName || '未知客户',
+          totalAmount: `¥${item.receivableAmount?.toFixed(2) || '0.00'}`,
+          receivedAmount: `¥${item.collectedAmount?.toFixed(2) || '0.00'}`,
+          unreceivedAmount: `¥${item.uncollectedAmount?.toFixed(2) || '0.00'}`,
+          billDate: formatDate(item.createTime),
+          dueDate: formatDate(item.dueDate),
+          status: item.status.toString(),
+          isOverdue: false,
+        }));
       } else {
         ElMessage.error(response?.msg || '获取应收账款列表失败');
       }
@@ -379,6 +383,7 @@ const handleReceive = (row) => {
   receiveForm.customerName = row.customerName;
   receiveForm.totalAmount = row.totalAmount;
   receiveForm.receivedAmount = row.receivedAmount;
+  receiveForm.unreceivedAmount = row.unreceivedAmount;
   receiveForm.receiveAmount = 0;
   receiveForm.receiveDate = '';
   receiveForm.receiveMethod = '';
@@ -423,6 +428,7 @@ const handleReceiveSubmit = async () => {
           ElMessage.success('收款成功');
           receiveDialogVisible.value = false;
           getReceivables();
+          fetchStatistics();
         } else {
           ElMessage.error(response.msg || '收款失败');
         }
@@ -434,20 +440,49 @@ const handleReceiveSubmit = async () => {
   });
 };
 
-// 分页
-const handleSizeChange = (size) => {
-  pageSize.value = size;
-  getReceivables();
+
+
+// 统计数据
+const statistics = reactive({
+  totalReceivableAmount: 0,
+  monthlyNewReceivableAmount: 0,
+  totalCollectedAmount: 0,
+  monthlyCollectedAmount: 0,
+  totalUncollectedAmount: 0,
+  uncollectedRatio: 0,
+  overdueAmount: 0,
+});
+
+// 获取统计数据
+const fetchStatistics = async () => {
+  try {
+    const response = await receivableApi.getStatistics();
+    if (response && response.code === 200 && response.data) {
+      statistics.totalReceivableAmount = response.data.totalReceivableAmount || 0;
+      statistics.monthlyNewReceivableAmount = response.data.monthlyNewReceivableAmount || 0;
+      statistics.totalCollectedAmount = response.data.totalCollectedAmount || 0;
+      statistics.monthlyCollectedAmount = response.data.monthlyCollectedAmount || 0;
+      statistics.totalUncollectedAmount = response.data.totalUncollectedAmount || 0;
+      statistics.uncollectedRatio = response.data.uncollectedRatio || 0;
+      statistics.overdueAmount = response.data.overdueAmount || 0;
+    }
+  } catch (error) {
+    console.error('获取应收账款统计数据失败:', error);
+  }
 };
 
-const handleCurrentChange = (current) => {
-  currentPage.value = current;
-  getReceivables();
+// 格式化金额
+const formatAmount = (amount) => {
+  return `¥${(amount || 0).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
 };
 
 onMounted(() => {
   // 检查登录状态，只有登录后才获取数据
   if (requireLogin()) {
+    fetchStatistics();
     getReceivables();
   }
 });

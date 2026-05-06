@@ -158,6 +158,7 @@ export const API_PATH = {
   // 库存查询相关
   INVENTORY_QUERY: {
     PAGE_QUERY: '/api/inventory/query/pageQuery',
+    STOCK_QUERY: '/api/inventory/stock/query',
   },
 
   // 库存入库相关

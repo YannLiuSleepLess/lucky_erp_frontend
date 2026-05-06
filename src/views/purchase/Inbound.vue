@@ -29,10 +29,9 @@
         <el-form-item label="入库状态">
           <el-select v-model="searchForm.status" placeholder="全部" style="width: 100px">
             <el-option label="全部" value="" />
-            <el-option label="待确认" value="1" />
-            <el-option label="已确认" value="2" />
-            <el-option label="已完成" value="3" />
-            <el-option label="已取消" value="4" />
+            <el-option label="待入库" value="1" />
+            <el-option label="已完成" value="2" />
+            <el-option label="已取消" value="3" />
           </el-select>
         </el-form-item>
         <el-form-item label="入库日期">
@@ -59,16 +58,14 @@
       <!-- 数据表格 -->
       <div class="table-container">
         <BaseTable :data="inboundList" :show-action="true" action-width="120">
-          <el-table-column prop="inboundCode" label="入库单号" min-width="120" />
-          <el-table-column prop="orderCode" label="采购订单编码" min-width="120">
+          <el-table-column prop="inboundCode" label="入库单号" min-width="120">
             <template #default="scope">
-              <el-link
-                type="primary"
-                @click="handleOrderDetail(scope.row.orderCode)"
-                >{{ scope.row.orderCode }}</el-link
-              >
+              <el-link type="primary" @click="handleDetail(scope.row.id)">
+                {{ scope.row.inboundCode }}
+              </el-link>
             </template>
           </el-table-column>
+          <el-table-column prop="orderCode" label="采购订单编码" min-width="120" />
           <el-table-column prop="supplierName" label="供应商" min-width="120" />
           <el-table-column prop="warehouseName" label="入库仓库" min-width="100" />
           <el-table-column prop="totalAmount" label="入库金额" min-width="100" align="right">
@@ -81,11 +78,17 @@
               }}
             </template>
           </el-table-column>
-          <el-table-column prop="inboundDate" label="入库日期" min-width="100">
+          <el-table-column prop="inboundDate" label="入库时间" min-width="160">
             <template #default="scope">
-              {{ formatDateOnly(scope.row.inboundDate) }}
+              {{ formatDate(scope.row.inboundDate) }}
             </template>
           </el-table-column>
+          <el-table-column prop="createTime" label="创建时间" min-width="160">
+            <template #default="scope">
+              {{ formatDate(scope.row.createTime) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="remark" label="备注" min-width="150" />
           <el-table-column prop="status" label="状态" min-width="80">
             <template #default="scope">
               <el-tag :type="getStatusType(scope.row.status)">
@@ -307,52 +310,62 @@
 
     <!-- 详情对话框 -->
     <el-dialog v-model="detailDialogVisible" title="采购入库单详情" width="900px">
-      <div class="detail-container">
-        <div class="detail-header">
-          <div class="detail-title">
-            <span>入库单号: {{ detailData.stockInNo }}</span>
-            <el-tag :type="getStatusType(detailData.status)">
-              {{ getStatusText(detailData.status) }}
-            </el-tag>
-          </div>
-          <div class="detail-info">
-            <div class="detail-item">
-              <span class="detail-label">采购订单编码:</span>
-              <span class="detail-value">{{ detailData.purchaseOrderNo }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">入库日期:</span>
-              <span class="detail-value">{{ formatDateOnly(detailData.stockInDate) }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">供应商:</span>
-              <span class="detail-value">{{ detailData.supplierName }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">入库仓库:</span>
-              <span class="detail-value">{{ detailData.warehouseName }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">入库金额:</span>
-              <span class="detail-value price">{{ detailData.totalAmount ? '¥' + detailData.totalAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '¥0.00' }}</span>
-            </div>
-            <div class="detail-item" v-if="detailData.remark">
-              <span class="detail-label">备注:</span>
-              <span class="detail-value">{{ detailData.remark }}</span>
-            </div>
-          </div>
+      <div class="inbound-detail">
+        <div class="detail-section">
+          <h4 class="section-title">基本信息</h4>
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="入库单号">
+              {{ detailData.stockInNo }}
+            </el-descriptions-item>
+            <el-descriptions-item label="状态">
+              <el-tag :type="getStatusType(detailData.status)">
+                {{ getStatusText(detailData.status) }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="采购订单编码">
+              {{ detailData.purchaseOrderNo || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="入库日期">
+              {{ formatDateOnly(detailData.stockInDate) }}
+            </el-descriptions-item>
+            <el-descriptions-item label="供应商">
+              {{ detailData.supplierName }}
+            </el-descriptions-item>
+            <el-descriptions-item label="入库仓库">
+              {{ detailData.warehouseName }}
+            </el-descriptions-item>
+            <el-descriptions-item label="入库金额">
+              <span class="total-amount">
+                ¥{{ detailData.totalAmount ? detailData.totalAmount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00' }}
+              </span>
+            </el-descriptions-item>
+            <el-descriptions-item label="备注" :span="2">
+              {{ detailData.remark || '-' }}
+            </el-descriptions-item>
+          </el-descriptions>
         </div>
 
-        <!-- 入库明细 -->
         <div class="detail-section">
-          <h3>入库明细</h3>
-          <el-table :data="detailData.items || []" style="width: 100%">
+          <h4 class="section-title">入库明细</h4>
+          <el-table :data="detailData.items || []" style="width: 100%" border>
             <el-table-column type="index" label="序号" width="80" />
-            <el-table-column prop="materialId" label="商品编码" width="120" />
+            <el-table-column prop="materialCode" label="商品编码" width="120" />
             <el-table-column prop="materialName" label="商品名称" min-width="150" />
-            <el-table-column prop="specification" label="规格型号" min-width="120" />
-            <el-table-column prop="unit" label="单位" width="80" />
-            <el-table-column prop="stockInQuantity" label="入库数量" width="100" />
+            <el-table-column prop="specification" label="规格型号" min-width="120">
+              <template #default="scope">
+                {{ scope.row.specification || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="unit" label="单位" width="80">
+              <template #default="scope">
+                {{ scope.row.unit || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="stockInQuantity" label="入库数量" width="100">
+              <template #default="scope">
+                {{ (scope.row.stockInQuantity || 0).toLocaleString() }}
+              </template>
+            </el-table-column>
             <el-table-column prop="unitPrice" label="单价" width="100" align="right">
               <template #default="scope">
                 ¥{{ scope.row.unitPrice ? scope.row.unitPrice.toFixed(2) : '0.00' }}
@@ -363,7 +376,11 @@
                 ¥{{ scope.row.subtotal ? scope.row.subtotal.toFixed(2) : '0.00' }}
               </template>
             </el-table-column>
-            <el-table-column prop="batchNo" label="批次号" width="150" />
+            <el-table-column prop="batchNo" label="批次号" width="150" show-overflow-tooltip>
+              <template #default="scope">
+                {{ scope.row.batchNo || '-' }}
+              </template>
+            </el-table-column>
           </el-table>
         </div>
       </div>
@@ -385,7 +402,7 @@ import { purchaseInboundApi } from '../../api/purchase';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
-import { formatDateOnly } from '../../utils/date';
+import { formatDateOnly, formatDate } from '../../utils/date';
 
 // 认证检查
 const { requireLogin } = useAuth();
@@ -398,11 +415,6 @@ const searchForm = reactive({
   status: '',
   inboundDate: '',
 });
-
-// 分页参数
-const currentPage = ref(1);
-const pageSize = ref(10);
-const total = ref(0);
 
 // 表格数据
 const inboundList = ref([]);
@@ -459,10 +471,9 @@ const itemRules = {
 // 获取状态文本
 const getStatusText = (status) => {
   const statusMap = {
-    1: '待确认',
-    2: '已确认',
-    3: '已完成',
-    4: '已取消',
+    1: '待入库',
+    2: '已完成',
+    3: '已取消',
   };
   return statusMap[status] || status;
 };
@@ -471,15 +482,23 @@ const getStatusText = (status) => {
 const getStatusType = (status) => {
   const typeMap = {
     1: 'warning',
-    2: 'info',
-    3: 'success',
-    4: 'danger',
+    2: 'success',
+    3: 'danger',
   };
   return typeMap[status] || 'info';
 };
 
 // 分页API调用
-const { loading: listLoading, execute: getInbounds } = usePaginationApi(
+const {
+  loading: listLoading,
+  total,
+  currentPage,
+  pageSize,
+  execute: getInbounds,
+  handleCurrentChange,
+  handleSizeChange,
+  resetPagination,
+} = usePaginationApi(
   async (params) => {
     try {
       const res = await purchaseInboundApi.pageQuery({
@@ -501,8 +520,9 @@ const { loading: listLoading, execute: getInbounds } = usePaginationApi(
           totalAmount: item.totalAmount,
           inboundDate: item.stockInDate,
           status: item.status,
+          createTime: item.createTime,
+          remark: item.remark,
         }));
-        total.value = Number(res.data.total);
       } else {
         ElMessage.error(res.message || '获取采购入库列表失败');
       }
@@ -764,16 +784,7 @@ const handleSubmit = async () => {
   }
 };
 
-// 分页
-const handleSizeChange = (size) => {
-  pageSize.value = size;
-  getInbounds();
-};
 
-const handleCurrentChange = (current) => {
-  currentPage.value = current;
-  getInbounds();
-};
 
 onMounted(() => {
   // 检查登录状态，只有登录后才获取数据
@@ -914,67 +925,34 @@ onMounted(() => {
   gap: 8px;
 }
 
-/* 详情弹窗样式 */
-.detail-container {
+.inbound-detail {
   padding: 10px 0;
 }
 
-.detail-header {
-  margin-bottom: 20px;
+.detail-section {
+  margin-bottom: 24px;
 }
 
-.detail-title {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  margin-bottom: 15px;
+.section-title {
+  margin: 0 0 12px 0;
   font-size: 16px;
   font-weight: 600;
-}
-
-.detail-info {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 15px;
-  padding: 15px;
-  background-color: #f9f9f9;
-  border-radius: 4px;
-}
-
-.detail-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.detail-label {
-  font-size: 14px;
-  color: #606266;
-  min-width: 90px;
-}
-
-.detail-value {
-  font-size: 14px;
   color: #303133;
+  border-left: 4px solid #409eff;
+  padding-left: 12px;
 }
 
-.detail-value.price {
+.total-amount {
+  font-size: 18px;
+  font-weight: 600;
   color: #f56c6c;
-  font-weight: 600;
 }
 
-.detail-section {
-  margin-top: 20px;
-}
-
-.detail-section h3 {
-  font-size: 14px;
-  font-weight: 600;
-  color: #303133;
-  margin-bottom: 10px;
-}
-
-.detail-section .el-table {
-  margin-top: 10px;
+.remark-content {
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  color: #606266;
+  line-height: 1.6;
 }
 </style>

@@ -12,6 +12,7 @@
                 placeholder="请输入物料名称或编码"
                 :trigger-on-focus="true"
                 @select="handleSelectMaterial"
+                @input="handleMaterialInput"
               >
                 <template #default="{ item }">
                   <div class="material-item">
@@ -23,15 +24,21 @@
             </div>
             <div class="search-item">
               <label class="search-label">仓库</label>
-              <el-select
-                v-model="searchForm.warehouseId"
-                placeholder="请选择仓库" style="width: 120px"
+              <el-autocomplete
+                v-model="searchForm.warehouseName"
+                :fetch-suggestions="queryWarehouses"
+                placeholder="请输入仓库名称或编码"
+                :trigger-on-focus="true"
+                @select="handleSelectWarehouse"
+                @input="handleWarehouseInput"
               >
-                <el-option label="全部" value="" />
-                <el-option label="总部主仓库" value="1" />
-                <el-option label="华东分仓库" value="2" />
-                <el-option label="华南分仓库" value="3" />
-              </el-select>
+                <template #default="{ item }">
+                  <div class="warehouse-item">
+                    <div class="warehouse-name">{{ item.warehouseName }}</div>
+                    <div class="warehouse-code">编码: {{ item.warehouseCode }}</div>
+                  </div>
+                </template>
+              </el-autocomplete>
             </div>
             <div class="search-item">
               <label class="search-label">库存状态</label>
@@ -112,7 +119,7 @@ import { ElMessage } from 'element-plus';
 import BaseTable from '../../components/base/BaseTable.vue';
 import BasePagination from '../../components/base/BasePagination.vue';
 import { inventoryApi } from '@/api/inventory';
-import { materialApi } from '@/api/basic';
+import { materialApi, warehouseApi } from '@/api/basic';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
@@ -125,6 +132,7 @@ const searchForm = reactive({
   materialId: '',
   materialName: '',
   warehouseId: '',
+  warehouseName: '',
   stockStatus: '',
   batchNo: '',
 });
@@ -163,20 +171,24 @@ const getStatusText = (stockStatus) => {
 
 // 分页API调用
 const { loading: listLoading, execute: getInventoryList } = usePaginationApi(
-  async (params) => {
+  async () => {
     try {
-      const requestParams = {
-        ...searchForm,
-        pageNum: currentPage.value,
-        pageSize: pageSize.value,
-      };
+      const requestParams = {};
       
-      // 移除空值
-      Object.keys(requestParams).forEach(key => {
-        if (requestParams[key] === '') {
-          delete requestParams[key];
-        }
-      });
+      if (searchForm.materialId) {
+        requestParams.materialId = searchForm.materialId;
+      }
+      if (searchForm.warehouseId) {
+        requestParams.warehouseId = searchForm.warehouseId;
+      }
+      if (searchForm.stockStatus) {
+        requestParams.stockStatus = Number(searchForm.stockStatus);
+      }
+      if (searchForm.batchNo) {
+        requestParams.batchNo = searchForm.batchNo;
+      }
+      requestParams.pageNum = currentPage.value;
+      requestParams.pageSize = pageSize.value;
       
       const response = await inventoryApi.getPage(requestParams);
       if (response && response.code === 200) {
@@ -249,6 +261,48 @@ const queryMaterials = async (queryString, callback) => {
 const handleSelectMaterial = (item) => {
   searchForm.materialId = item.id;
   searchForm.materialName = item.materialName;
+};
+
+// 物料输入变化时清空ID
+const handleMaterialInput = (val) => {
+  if (!val) {
+    searchForm.materialId = '';
+  }
+};
+
+// 查询仓库
+const queryWarehouses = async (queryString, callback) => {
+  try {
+    const res = await warehouseApi.search(queryString);
+    if (res.code === 200) {
+      const suggestions = res.data.map((item) => ({
+        value: item.warehouseName,
+        label: `${item.warehouseName} (${item.warehouseCode})`,
+        id: item.id,
+        warehouseName: item.warehouseName,
+        warehouseCode: item.warehouseCode,
+      }));
+      callback(suggestions);
+    } else {
+      callback([]);
+    }
+  } catch (error) {
+    console.error('查询仓库失败:', error);
+    callback([]);
+  }
+};
+
+// 选择仓库
+const handleSelectWarehouse = (item) => {
+  searchForm.warehouseId = item.id;
+  searchForm.warehouseName = item.warehouseName;
+};
+
+// 仓库输入变化时清空ID
+const handleWarehouseInput = (val) => {
+  if (!val) {
+    searchForm.warehouseId = '';
+  }
 };
 
 // 分页
@@ -365,6 +419,23 @@ onMounted(() => {
 }
 
 .material-code {
+  font-size: 12px;
+  color: #999;
+}
+
+/* 仓库选择下拉项样式 */
+.warehouse-item {
+  padding: 8px 0;
+}
+
+.warehouse-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.warehouse-code {
   font-size: 12px;
   color: #999;
 }

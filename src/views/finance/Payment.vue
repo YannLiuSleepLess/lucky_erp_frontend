@@ -176,7 +176,7 @@ import { payableApi } from '@/api/finance';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
-import { formatDateOnly } from '../../utils/date';
+import { formatDate } from '../../utils/date';
 
 // 认证检查
 const { requireLogin } = useAuth();
@@ -192,7 +192,7 @@ const searchForm = reactive({
 // 分页参数
 const currentPage = ref(1);
 const pageSize = ref(10);
-const total = ref(4);
+const total = ref(0);
 
 // 表格数据
 const paymentList = ref([]);
@@ -335,7 +335,7 @@ const { loading: listLoading, execute: getPayments } = usePaginationApi(
             supplierName: record.supplierName || '未知供应商',
             amount: `¥${record.paymentAmount?.toFixed(2) || '0.00'}`,
             paymentMethod: record.paymentMethod,
-            paymentDate: formatDateOnly(record.paymentDate),
+            paymentDate: formatDate(record.paymentDate),
             remark: record.remark || '',
             status: '1', // 假设付款记录都是已审核状态
             creator: '系统',

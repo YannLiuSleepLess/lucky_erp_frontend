@@ -9,7 +9,7 @@
               <el-input
                 v-model="searchForm.outboundNo"
                 placeholder="请输入出库单号"
-                style="width: 160px"
+                style="width: 120px"
               />
             </div>
             <div class="search-item">
@@ -17,21 +17,26 @@
               <el-input
                 v-model="searchForm.saleOrderId"
                 placeholder="请输入销售订单ID"
-                style="width: 160px"
-                type="number"
+                style="width: 120px"
               />
             </div>
             <div class="search-item">
               <label class="search-label">仓库</label>
-              <el-select
-                v-model="searchForm.warehouseId"
-                placeholder="请选择仓库" style="width: 120px"
+              <el-autocomplete
+                v-model="searchForm.warehouseName"
+                :fetch-suggestions="searchWarehouse"
+                placeholder="请输入仓库名称或编码"
+                :trigger-on-focus="true"
+                style="width: 120px"
+                @select="handleWarehouseSelect"
               >
-                <el-option label="全部" value="" />
-                <el-option label="总部主仓库" value="1" />
-                <el-option label="华东分仓库" value="2" />
-                <el-option label="华南分仓库" value="3" />
-              </el-select>
+                <template #default="{ item }">
+                  <div class="warehouse-item">
+                    <div class="warehouse-name">{{ item.warehouseName }}</div>
+                    <div class="warehouse-code">编码: {{ item.warehouseCode }}</div>
+                  </div>
+                </template>
+              </el-autocomplete>
             </div>
             <div class="search-item">
               <label class="search-label">状态</label>
@@ -40,27 +45,20 @@
                 placeholder="请选择状态" style="width: 120px"
               >
                 <el-option label="全部" value="" />
-                <el-option label="待处理" value="1" />
+                <el-option label="待出库" value="1" />
                 <el-option label="已完成" value="2" />
                 <el-option label="已取消" value="3" />
               </el-select>
             </div>
             <div class="search-item">
-              <label class="search-label">开始日期</label>
+              <label class="search-label">日期范围</label>
               <el-date-picker
-                v-model="searchForm.startDate"
-                type="datetime"
-                placeholder="选择开始日期"
-                style="width: 180px"
-              />
-            </div>
-            <div class="search-item">
-              <label class="search-label">结束日期</label>
-              <el-date-picker
-                v-model="searchForm.endDate"
-                type="datetime"
-                placeholder="选择结束日期"
-                style="width: 180px"
+                v-model="dateRange"
+                type="daterange"
+                range-separator="至"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                style="width: 300px"
               />
             </div>
             <div class="search-btns">
@@ -81,23 +79,40 @@
           <BaseTable
             :data="outboundList"
             :show-action="true"
-            action-width="150"
+            action-width="180"
           >
             <el-table-column prop="id" label="ID" width="100" />
             <el-table-column prop="outboundNo" label="出库单号" />
-            <el-table-column prop="outboundDate" label="出库日期" width="180" />
-            <el-table-column prop="saleOrderId" label="销售订单ID" />
-            <el-table-column prop="warehouseId" label="仓库ID" />
-            <el-table-column prop="totalAmount" label="总金额" />
-            <el-table-column prop="status" label="状态" width="120">
+            <el-table-column prop="saleOrderNo" label="销售订单号" width="140" />
+            <el-table-column prop="warehouseName" label="仓库" width="120" />
+            <el-table-column prop="totalAmount" label="总金额">
+              <template #default="scope">
+                ¥{{
+                  scope.row.totalAmount?.toLocaleString('zh-CN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  }) || '0.00'
+                }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="outboundDate" label="出库时间" width="160">
+              <template #default="scope">
+                {{ formatDate(scope.row.outboundDate) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="createTime" label="创建时间" width="160">
+              <template #default="scope">
+                {{ formatDate(scope.row.createTime) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="remark" label="备注" min-width="150" />
+            <el-table-column prop="status" label="状态" width="100">
               <template #default="scope">
                 <el-tag :type="getStatusType(scope.row.status)">
                   {{ getStatusText(scope.row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="remark" label="备注" />
-            <el-table-column prop="createTime" label="创建时间" width="180" />
             <template #action="{ row }">
               <div class="action-btns">
                 <el-button
@@ -105,18 +120,6 @@
                   @click="handleDetail(row)"
                   v-if="row.status === 1 || row.status === 2 || row.status === 3"
                   >详情</el-button
-                >
-                <el-button
-                  link
-                  @click="handlePrint(row)"
-                  v-if="row.status === 1 || row.status === 2 || row.status === 3"
-                  >打印</el-button
-                >
-                <el-button
-                  link
-                  @click="handleApprove(row)"
-                  v-if="row.status === 1"
-                  >审核</el-button
                 >
                 <el-button
                   link
@@ -130,6 +133,12 @@
                   v-if="row.status === 1"
                   style="color: #f5222d"
                   >删除</el-button
+                >
+                <el-button
+                  link
+                  @click="handlePrint(row)"
+                  v-if="row.status === 1 || row.status === 2 || row.status === 3"
+                  >打印</el-button
                 >
               </div>
             </template>
@@ -154,6 +163,24 @@
             placeholder="系统自动生成"
             :disabled="true"
           />
+        </el-form-item>
+        <el-form-item label="销售订单" prop="saleOrderId">
+          <el-select
+            v-model="form.saleOrderId"
+            placeholder="请选择销售订单"
+            filterable
+            remote
+            :remote-method="searchOrder"
+            :loading="orderLoading"
+            @change="handleOrderChange"
+          >
+            <el-option
+              v-for="order in orderList"
+              :key="order.id"
+              :label="`${order.orderNo} - ${order.customerName}`"
+              :value="order.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="出库类型" prop="outboundType">
           <el-select v-model="form.outboundType" placeholder="请选择出库类型">
@@ -192,11 +219,16 @@
                 <el-select
                   v-model="scope.row.materialId"
                   placeholder="请选择物料"
+                  filterable
+                  remote
+                  :remote-method="searchMaterial"
+                  :loading="materialLoading"
+                  @change="handleMaterialChange(scope.row, scope.row.materialId)"
                 >
                   <el-option
                     v-for="material in materialList"
                     :key="material.id"
-                    :label="material.name"
+                    :label="material.materialName"
                     :value="material.id"
                   />
                 </el-select>
@@ -212,12 +244,18 @@
                 <el-input v-model="scope.row.unit" placeholder="单位" />
               </template>
             </el-table-column>
+            <el-table-column label="订单数量" width="100">
+              <template #default="scope">
+                <span>{{ scope.row.orderQuantity || 0 }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="出库数量" width="100">
               <template #default="scope">
                 <el-input
-                  v-model.number="scope.row.quantity"
+                  v-model.number="scope.row.outboundQuantity"
                   type="number"
                   placeholder="请输入出库数量"
+                  :max="scope.row.orderQuantity || 99999"
                 />
               </template>
             </el-table-column>
@@ -253,6 +291,58 @@
         </span>
       </template>
     </el-dialog>
+
+    <!-- 详情对话框 -->
+    <el-dialog v-model="detailDialogVisible" title="出库单详情" width="900px">
+      <div class="detail-container">
+        <div class="detail-header">
+          <el-descriptions :column="2" border>
+            <el-descriptions-item label="出库单号">{{ detailData.outboundNo }}</el-descriptions-item>
+            <el-descriptions-item label="销售订单号">{{ detailData.saleOrderNo }}</el-descriptions-item>
+            <el-descriptions-item label="仓库">{{ detailData.warehouseName }}</el-descriptions-item>
+            <el-descriptions-item label="状态">
+              <el-tag :type="getStatusType(detailData.status)">
+                {{ getStatusText(detailData.status) }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="出库日期">
+              {{ detailData.outboundDate ? formatDate(detailData.outboundDate) : '待出库' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ formatDate(detailData.createTime) }}</el-descriptions-item>
+            <el-descriptions-item label="备注" :span="2">{{ detailData.remark || '无' }}</el-descriptions-item>
+          </el-descriptions>
+        </div>
+        <div class="detail-items">
+          <h4>出库明细</h4>
+          <el-table :data="detailData.items" border style="width: 100%">
+            <el-table-column prop="materialName" label="物料名称" />
+            <el-table-column prop="spec" label="规格" width="120" />
+            <el-table-column prop="unit" label="单位" width="80" />
+            <el-table-column prop="outboundQuantity" label="出库数量" width="100" align="right" />
+            <el-table-column prop="unitPrice" label="单价" width="120" align="right">
+              <template #default="scope">
+                ¥{{ scope.row.unitPrice?.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="subtotal" label="小计" width="120" align="right">
+              <template #default="scope">
+                ¥{{ scope.row.subtotal?.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button
+            type="primary"
+            @click="handleApproveFromDetail"
+            v-if="detailData.status === 1"
+          >审核</el-button>
+          <el-button @click="detailDialogVisible = false">关闭</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -262,9 +352,12 @@ import { ElMessageBox, ElMessage } from 'element-plus';
 import BaseTable from '../../components/base/BaseTable.vue';
 import BasePagination from '../../components/base/BasePagination.vue';
 import { inventoryOutboundApi as outboundOrderApi } from '@/api/inventory';
+import { warehouseApi, materialApi } from '@/api/basic';
+import { saleOrderApi } from '@/api/sale';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
+import { formatDate } from '../../utils/date';
 
 // 认证检查
 const { requireLogin } = useAuth();
@@ -274,10 +367,12 @@ const searchForm = reactive({
   outboundNo: '',
   saleOrderId: '',
   warehouseId: '',
+  warehouseName: '',
   status: '',
-  startDate: '',
-  endDate: '',
 });
+
+// 日期范围
+const dateRange = ref([]);
 
 // 分页参数
 const currentPage = ref(1);
@@ -292,10 +387,25 @@ const dialogVisible = ref(false);
 const dialogTitle = ref('新增出库单');
 const formRef = ref(null);
 
+// 详情对话框
+const detailDialogVisible = ref(false);
+const detailData = ref({
+  id: '',
+  outboundNo: '',
+  saleOrderNo: '',
+  warehouseName: '',
+  status: '',
+  outboundDate: '',
+  createTime: '',
+  remark: '',
+  items: [],
+});
+
 // 表单数据
 const form = reactive({
   id: '',
   outboundNo: '',
+  saleOrderId: '',
   outboundType: '',
   warehouseId: '',
   outboundDate: '',
@@ -311,15 +421,105 @@ const warehouseList = ref([
   { id: 3, name: '华南分仓库' },
 ]);
 
+// 订单列表
+const orderList = ref([]);
+
+// 订单搜索加载状态
+const orderLoading = ref(false);
+
 // 物料列表
-const materialList = ref([
-  { id: 1, name: '华为Mate 60 Pro' },
-  { id: 2, name: 'iPhone 15 Pro Max' },
-  { id: 3, name: '小米14 Ultra' },
-]);
+const materialList = ref([]);
+
+// 物料搜索加载状态
+const materialLoading = ref(false);
+
+// 获取物料列表
+const { execute: getMaterials } = useApi(async () => {
+  try {
+    const response = await materialApi.search('');
+    if (response.code === 200) {
+      materialList.value = response.data;
+    }
+  } catch (error) {
+    console.error('获取物料列表失败:', error);
+  }
+});
+
+// 搜索物料
+const searchMaterial = async (keyword) => {
+  materialLoading.value = true;
+  try {
+    const response = await materialApi.search(keyword);
+    if (response.code === 200) {
+      materialList.value = response.data;
+    }
+  } catch (error) {
+    console.error('搜索物料失败:', error);
+  } finally {
+    materialLoading.value = false;
+  }
+};
+
+// 物料选择变化处理
+const handleMaterialChange = (item, materialId) => {
+  const material = materialList.value.find(m => String(m.id) === String(materialId));
+  if (material) {
+    item.spec = material.spec || '';
+    item.unit = material.unit || '';
+    item.price = material.saleReferencePrice || 0;
+  }
+};
+
+// 搜索订单
+const searchOrder = async (keyword) => {
+  orderLoading.value = true;
+  try {
+    const response = await saleOrderApi.getPage({
+      orderNo: keyword || '',
+      status: 2,
+      pageNum: 1,
+      pageSize: 50,
+    });
+    if (response.code === 200) {
+      orderList.value = response.data.list || [];
+    }
+  } catch (error) {
+    console.error('搜索订单失败:', error);
+  } finally {
+    orderLoading.value = false;
+  }
+};
+
+// 订单选择变化处理
+const handleOrderChange = async (orderId) => {
+  if (!orderId) {
+    form.items = [];
+    return;
+  }
+  try {
+    const response = await saleOrderApi.getById(orderId);
+    if (response.code === 200) {
+      const orderData = response.data;
+      form.items = orderData.items.map(item => ({
+        id: '',
+        materialId: item.materialId,
+        materialName: item.materialName,
+        spec: item.specification || '',
+        unit: item.unit || '',
+        orderQuantity: item.quantity || 0,
+        outboundQuantity: item.quantity || 0,
+        price: item.unitPrice || 0,
+      }));
+    }
+  } catch (error) {
+    console.error('获取订单详情失败:', error);
+    ElMessage.error('获取订单详情失败');
+  }
+};
 
 // 表单验证规则
 const rules = {
+  saleOrderId: [{ required: true, message: '请选择销售订单', trigger: 'blur' }],
   outboundType: [
     { required: true, message: '请选择出库类型', trigger: 'blur' },
   ],
@@ -376,6 +576,34 @@ const getStatusText = (status) => {
   }
 };
 
+// 搜索仓库
+const searchWarehouse = async (queryString, cb) => {
+  try {
+    const response = await warehouseApi.search(queryString);
+    if (response && response.code === 200) {
+      const suggestions = response.data.map((item) => ({
+        value: item.warehouseName,
+        label: `${item.warehouseName} (${item.warehouseCode})`,
+        id: item.id,
+        warehouseName: item.warehouseName,
+        warehouseCode: item.warehouseCode,
+      }));
+      cb(suggestions);
+    } else {
+      cb([]);
+    }
+  } catch (error) {
+    console.error('搜索仓库失败:', error);
+    cb([]);
+  }
+};
+
+// 选中仓库
+const handleWarehouseSelect = (item) => {
+  searchForm.warehouseId = item.id;
+  searchForm.warehouseName = item.warehouseName;
+};
+
 // 搜索
 const handleSearch = () => {
   getOutbounds();
@@ -386,6 +614,7 @@ const resetForm = () => {
   Object.keys(searchForm).forEach((key) => {
     searchForm[key] = '';
   });
+  dateRange.value = [];
   getOutbounds();
 };
 
@@ -394,17 +623,18 @@ const { loading: listLoading, execute: getOutbounds } = usePaginationApi(
   async (params) => {
     try {
       const requestParams = {
-        ...searchForm,
+        outboundNo: searchForm.outboundNo || '',
+        saleOrderId: searchForm.saleOrderId,
+        status: searchForm.status,
+        startDate: dateRange.value[0] ? formatDate(dateRange.value[0]) : '',
+        endDate: dateRange.value[1] ? formatDate(dateRange.value[1]) : '',
         pageNum: currentPage.value,
         pageSize: pageSize.value,
       };
       
-      // 移除空值
-      Object.keys(requestParams).forEach(key => {
-        if (requestParams[key] === '') {
-          delete requestParams[key];
-        }
-      });
+      if (searchForm.warehouseId) {
+        requestParams.warehouseId = searchForm.warehouseId;
+      }
       
       const response = await outboundOrderApi.getPage(requestParams);
       if (response && response.code === 200) {
@@ -455,8 +685,8 @@ const handleDetail = async (row) => {
   try {
     const response = await outboundOrderApi.getById(row.id);
     if (response.code === 200) {
-      console.log('出库单详情:', response.data);
-      // 可以打开详情对话框显示详情
+      detailData.value = response.data;
+      detailDialogVisible.value = true;
     } else {
       ElMessage.error(response.msg || '获取出库单详情失败');
     }
@@ -491,7 +721,34 @@ const handleApprove = (row) => {
         }
       } catch (error) {
         console.error('审核出库单失败:', error);
-        ElMessage.error('审核失败');
+        ElMessage.error(error.message || '审核失败');
+      }
+    })
+    .catch(() => {
+      // 取消操作
+    });
+};
+
+// 详情中审核
+const handleApproveFromDetail = () => {
+  ElMessageBox.confirm('确定要审核该出库单吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'info',
+  })
+    .then(async () => {
+      try {
+        const response = await outboundOrderApi.confirm(detailData.value.id);
+        if (response.code === 200) {
+          ElMessage.success('审核成功');
+          detailDialogVisible.value = false;
+          getOutbounds();
+        } else {
+          ElMessage.error(response.msg || '审核失败');
+        }
+      } catch (error) {
+        console.error('审核出库单失败:', error);
+        ElMessage.error(error.message || '审核失败');
       }
     })
     .catch(() => {
@@ -541,9 +798,11 @@ const addItem = () => {
   form.items.push({
     id: '',
     materialId: '',
+    materialName: '',
     spec: '',
     unit: '',
-    quantity: 0,
+    orderQuantity: 0,
+    outboundQuantity: 0,
     price: 0,
   });
 };
@@ -590,9 +849,10 @@ const handleCurrentChange = (current) => {
   getOutbounds();
 };
 
-onMounted(() => {
+onMounted(async () => {
   // 检查登录状态，只有登录后才获取数据
   if (requireLogin()) {
+    await getMaterials();
     getOutbounds();
   }
 });
@@ -679,5 +939,37 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* 仓库选择下拉项样式 */
+.warehouse-item {
+  padding: 8px 0;
+}
+
+.warehouse-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.warehouse-code {
+  font-size: 12px;
+  color: #999;
+}
+
+.detail-container {
+  padding: 10px 0;
+}
+
+.detail-header {
+  margin-bottom: 20px;
+}
+
+.detail-items h4 {
+  margin: 0 0 10px 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
 }
 </style>

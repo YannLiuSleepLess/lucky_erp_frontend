@@ -5,26 +5,26 @@
       <div class="stat-cards">
         <div class="stat-card">
           <div class="stat-card-title">应付总额</div>
-          <div class="stat-card-value">¥1,856,320.00</div>
+          <div class="stat-card-value">{{ formatAmount(statistics.totalPayableAmount) }}</div>
           <div class="stat-card-footer">
-            本月新增 <span class="up">¥356,800.00</span>
+            本月新增 <span class="up">{{ formatAmount(statistics.monthlyNewPayableAmount) }}</span>
           </div>
         </div>
         <div class="stat-card">
           <div class="stat-card-title">已付金额</div>
-          <div class="stat-card-value">¥1,256,320.00</div>
+          <div class="stat-card-value">{{ formatAmount(statistics.totalPaidAmount) }}</div>
           <div class="stat-card-footer">
-            本月付款 <span class="up">¥285,000.00</span>
+            本月付款 <span class="up">{{ formatAmount(statistics.monthlyPaymentAmount) }}</span>
           </div>
         </div>
         <div class="stat-card">
           <div class="stat-card-title">未付金额</div>
-          <div class="stat-card-value">¥600,000.00</div>
-          <div class="stat-card-footer">占比 32.3%</div>
+          <div class="stat-card-value">{{ formatAmount(statistics.totalUnpaidAmount) }}</div>
+          <div class="stat-card-footer">占比 {{ statistics.unpaidRatio }}%</div>
         </div>
         <div class="stat-card">
           <div class="stat-card-title">逾期金额</div>
-          <div class="stat-card-value" style="color: #f5222d">¥256,000.00</div>
+          <div class="stat-card-value" style="color: #f5222d">{{ formatAmount(statistics.overdueAmount) }}</div>
           <div class="stat-card-footer">
             <span class="down">需要及时付款</span>
           </div>
@@ -34,7 +34,7 @@
       <!-- 搜索条件 -->
       <el-form :inline="true" :model="searchForm" class="search-form">
         <el-form-item label="供应商">
-          <el-select v-model="searchForm.supplierId" placeholder="全部供应商" style="width: 140px">
+          <el-select v-model="searchForm.supplierId" placeholder="全部供应商" style="width: 140px" clearable>
             <el-option label="全部" value="" />
             <el-option label="华为技术有限公司" value="1" />
             <el-option label="苹果中国代理" value="2" />
@@ -42,10 +42,10 @@
           </el-select>
         </el-form-item>
         <el-form-item label="单据编号">
-          <el-input v-model="searchForm.billNo" placeholder="请输入单据编号" />
+          <el-input v-model="searchForm.payableNo" placeholder="请输入单据编号" />
         </el-form-item>
         <el-form-item label="付款状态">
-          <el-select v-model="searchForm.status" placeholder="全部" style="width: 120px">
+          <el-select v-model="searchForm.status" placeholder="全部" style="width: 120px" clearable>
             <el-option label="全部" value="" />
             <el-option label="未结清" value="1" />
             <el-option label="部分结清" value="2" />
@@ -53,7 +53,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="是否逾期">
-          <el-select v-model="searchForm.isOverdue" placeholder="全部" style="width: 80px">
+          <el-select v-model="searchForm.isOverdue" placeholder="全部" style="width: 80px" clearable>
             <el-option label="全部" value="" />
             <el-option label="是" value="1" />
             <el-option label="否" value="0" />
@@ -150,6 +150,9 @@
         <el-form-item label="已付金额" prop="paidAmount">
           <el-input v-model="payForm.paidAmount" :disabled="true" />
         </el-form-item>
+        <el-form-item label="未付金额" prop="unpaidAmount">
+          <el-input v-model="payForm.unpaidAmount" :disabled="true" />
+        </el-form-item>
         <el-form-item label="本次付款金额" prop="payAmount">
           <el-input
             v-model.number="payForm.payAmount"
@@ -199,23 +202,18 @@ import { payableApi } from '@/api/finance';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
-import { formatDate, formatDateOnly } from '../../utils/date';
+import { formatDate } from '../../utils/date';
 
 // 认证检查
 const { requireLogin } = useAuth();
 
 // 搜索表单
 const searchForm = reactive({
-  supplierId: '',
-  billNo: '',
-  status: '',
-  isOverdue: '',
+  payableNo: '',
+  supplierId: null,
+  status: null,
+  isOverdue: null,
 });
-
-// 分页参数
-const currentPage = ref(1);
-const pageSize = ref(10);
-const total = ref(45);
 
 // 表格数据
 const payableList = ref([]);
@@ -231,6 +229,7 @@ const payForm = reactive({
   supplierName: '',
   totalAmount: '',
   paidAmount: '',
+  unpaidAmount: '',
   payAmount: 0,
   payDate: '',
   payMethod: '',
@@ -281,53 +280,61 @@ const getUnpaidAmountColor = (unpaidAmount, status) => {
 
 // 搜索
 const handleSearch = () => {
+  resetPagination();
   getPayables();
 };
 
 // 重置
 const resetForm = () => {
-  Object.keys(searchForm).forEach((key) => {
-    searchForm[key] = '';
-  });
+  searchForm.payableNo = '';
+  searchForm.supplierId = null;
+  searchForm.status = null;
+  searchForm.isOverdue = null;
+  resetPagination();
   getPayables();
 };
 
 // 分页API调用
-const { loading: listLoading, execute: getPayables } = usePaginationApi(
+const {
+  loading: listLoading,
+  total,
+  currentPage,
+  pageSize,
+  execute: getPayables,
+  handleCurrentChange,
+  handleSizeChange,
+  resetPagination,
+} = usePaginationApi(
   async (params) => {
     try {
-      let response;
-      if (searchForm.supplierId) {
-        // 根据供应商ID查询
-        response = await payableApi.getBySupplier(searchForm.supplierId);
-      } else {
-        // 查询所有
-        response = await payableApi.getAll();
-      }
+      const queryParams = {
+        payableNo: searchForm.payableNo || undefined,
+        supplierId: searchForm.supplierId || undefined,
+        status: searchForm.status ? parseInt(searchForm.status) : undefined,
+        pageNum: params.page,
+        pageSize: params.size,
+      };
 
-      // 处理响应数据
+      const response = await payableApi.getPage(queryParams);
+
       if (response && response.code === 200) {
-        const data = response.data;
-        // 转换数据格式以匹配前端表格
-        payableList.value = (Array.isArray(data) ? data : [data]).map(
-          (item) => ({
-            id: item.id,
-            billNo: item.payableNo,
-            supplierName: item.supplierName || '未知供应商', // 假设后端返回了supplierName
-            totalAmount: `¥${item.payableAmount?.toFixed(2) || '0.00'}`,
-            paidAmount: `¥${item.paidAmount?.toFixed(2) || '0.00'}`,
-            unpaidAmount: `¥${item.unpaidAmount?.toFixed(2) || '0.00'}`,
-            billDate: formatDateOnly(item.dueDate),
-            dueDate: formatDateOnly(item.dueDate),
-            status: item.status.toString(),
-            isOverdue: false, // 暂时默认未逾期，实际应根据当前日期和到期日期计算
-          })
-        );
-        total.value = payableList.value.length;
+        const pageData = response.data;
+        payableList.value = (pageData.list || []).map((item) => ({
+          id: item.id,
+          billNo: item.payableNo,
+          supplierName: item.supplierName || '未知供应商',
+          totalAmount: `¥${item.payableAmount?.toFixed(2) || '0.00'}`,
+          paidAmount: `¥${item.paidAmount?.toFixed(2) || '0.00'}`,
+          unpaidAmount: `¥${item.unpaidAmount?.toFixed(2) || '0.00'}`,
+          billDate: formatDate(item.createTime),
+          dueDate: formatDate(item.dueDate),
+          status: item.status?.toString() || '1',
+          isOverdue: false,
+        }));
+        return response;
       } else {
         ElMessage.error(response?.msg || '获取应付账款列表失败');
       }
-      return response;
     } catch (error) {
       console.error('获取应付账款列表失败:', error);
       ElMessage.error('获取应付账款列表失败');
@@ -364,6 +371,7 @@ const handlePay = (row) => {
   payForm.supplierName = row.supplierName;
   payForm.totalAmount = row.totalAmount;
   payForm.paidAmount = row.paidAmount;
+  payForm.unpaidAmount = row.unpaidAmount;
   payForm.payAmount = 0;
   payForm.payDate = '';
   payForm.payMethod = '';
@@ -401,6 +409,7 @@ const handlePaySubmit = async () => {
           ElMessage.success('付款成功');
           payDialogVisible.value = false;
           getPayables();
+          fetchStatistics();
         } else {
           ElMessage.error(response.msg || '付款失败');
         }
@@ -412,20 +421,49 @@ const handlePaySubmit = async () => {
   });
 };
 
-// 分页
-const handleSizeChange = (size) => {
-  pageSize.value = size;
-  getPayables();
+
+
+// 统计数据
+const statistics = reactive({
+  totalPayableAmount: 0,
+  monthlyNewPayableAmount: 0,
+  totalPaidAmount: 0,
+  monthlyPaymentAmount: 0,
+  totalUnpaidAmount: 0,
+  unpaidRatio: 0,
+  overdueAmount: 0,
+});
+
+// 获取统计数据
+const fetchStatistics = async () => {
+  try {
+    const response = await payableApi.getStatistics();
+    if (response && response.code === 200 && response.data) {
+      statistics.totalPayableAmount = response.data.totalPayableAmount || 0;
+      statistics.monthlyNewPayableAmount = response.data.monthlyNewPayableAmount || 0;
+      statistics.totalPaidAmount = response.data.totalPaidAmount || 0;
+      statistics.monthlyPaymentAmount = response.data.monthlyPaymentAmount || 0;
+      statistics.totalUnpaidAmount = response.data.totalUnpaidAmount || 0;
+      statistics.unpaidRatio = response.data.unpaidRatio || 0;
+      statistics.overdueAmount = response.data.overdueAmount || 0;
+    }
+  } catch (error) {
+    console.error('获取应付账款统计数据失败:', error);
+  }
 };
 
-const handleCurrentChange = (current) => {
-  currentPage.value = current;
-  getPayables();
+// 格式化金额
+const formatAmount = (amount) => {
+  return `¥${(amount || 0).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
 };
 
 onMounted(() => {
   // 检查登录状态，只有登录后才获取数据
   if (requireLogin()) {
+    fetchStatistics();
     getPayables();
   }
 });

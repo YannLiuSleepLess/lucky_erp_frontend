@@ -9,6 +9,7 @@
               <el-input
                 v-model="searchForm.inboundNo"
                 placeholder="请输入入库单号"
+                style="width: 120px"
               />
             </div>
             <div class="search-item">
@@ -16,28 +17,35 @@
               <el-input
                 v-model="searchForm.purchaseOrderNo"
                 placeholder="请输入采购订单编码"
+                style="width: 120px"
               />
             </div>
             <div class="search-item">
               <label class="search-label">入库仓库</label>
-              <el-select
+              <el-autocomplete
                 v-model="searchForm.warehouseName"
-                placeholder="请选择仓库" style="width: 120px"
+                :fetch-suggestions="queryWarehouses"
+                placeholder="请输入仓库名称或编码"
+                :trigger-on-focus="true"
+                style="width: 160px"
+                @select="handleSelectWarehouse"
               >
-                <el-option label="全部" value="" />
-                <el-option label="总部主仓库" value="总部主仓库" />
-                <el-option label="华东分仓库" value="华东分仓库" />
-                <el-option label="华南分仓库" value="华南分仓库" />
-              </el-select>
+                <template #default="{ item }">
+                  <div class="warehouse-item">
+                    <div class="warehouse-name">{{ item.warehouseName }}</div>
+                    <div class="warehouse-code">编码: {{ item.warehouseCode }}</div>
+                  </div>
+                </template>
+              </el-autocomplete>
             </div>
             <div class="search-item">
               <label class="search-label">状态</label>
               <el-select
                 v-model="searchForm.status"
-                placeholder="请选择状态" style="width: 120px"
+                placeholder="全部" style="width: 80px"
               >
                 <el-option label="全部" value="" />
-                <el-option label="待确认" value="1" />
+                <el-option label="待入库" value="1" />
                 <el-option label="已完成" value="2" />
                 <el-option label="已取消" value="3" />
               </el-select>
@@ -73,11 +81,17 @@
             <el-table-column prop="purchaseOrderNo" label="采购订单编码" />
             <el-table-column prop="warehouseName" label="入库仓库" width="120" />
             <el-table-column prop="totalAmount" label="入库金额" />
-            <el-table-column prop="inboundDate" label="入库日期">
+            <el-table-column prop="inboundDate" label="入库时间" width="160">
               <template #default="scope">
-                {{ formatDateOnly(scope.row.inboundDate) }}
+                {{ formatDate(scope.row.inboundDate) }}
               </template>
             </el-table-column>
+            <el-table-column prop="createTime" label="创建时间" width="160">
+              <template #default="scope">
+                {{ formatDate(scope.row.createTime) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="remark" label="备注" min-width="150" />
             <el-table-column prop="status" label="状态" width="100">
               <template #default="scope">
                 <el-tag :type="getStatusType(scope.row.status)">
@@ -85,7 +99,6 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="150" />
             <template #action="{ row }">
               <div class="action-btns">
                 <el-button
@@ -241,6 +254,49 @@
         </span>
       </template>
     </el-dialog>
+
+    <!-- 详情对话框 -->
+    <el-dialog v-model="detailDialogVisible" title="入库单详情" width="900px">
+      <div class="detail-container">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="入库单号">{{ detailData.inboundNo || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="入库仓库">{{ detailData.warehouseName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="入库日期">{{ formatDateOnly(detailData.inboundDate) || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="getStatusType(detailData.status)">
+              {{ getStatusText(detailData.status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="采购订单号">{{ detailData.purchaseOrderNo || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ formatDate(detailData.createTime) || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="备注" :span="2">{{ detailData.remark || '-' }}</el-descriptions-item>
+        </el-descriptions>
+        
+        <div class="detail-items-title">入库明细</div>
+        <el-table :data="detailData.items" border style="width: 100%">
+          <el-table-column prop="materialCode" label="物料编码" />
+          <el-table-column prop="materialName" label="物料名称" />
+          <el-table-column prop="spec" label="规格" />
+          <el-table-column prop="unit" label="单位" width="60" />
+          <el-table-column prop="inboundQuantity" label="入库数量" width="100" align="right" />
+          <el-table-column prop="actualUnitPrice" label="单价" width="100" align="right">
+            <template #default="scope">
+              {{ scope.row.actualUnitPrice ? '¥' + scope.row.actualUnitPrice.toFixed(2) : '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="小计" width="120" align="right">
+            <template #default="scope">
+              {{ scope.row.inboundQuantity && scope.row.actualUnitPrice ? '¥' + (scope.row.inboundQuantity * scope.row.actualUnitPrice).toFixed(2) : '-' }}
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="detailDialogVisible = false">关闭</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -250,6 +306,7 @@ import { ElMessageBox, ElMessage } from 'element-plus';
 import BaseTable from '../../components/base/BaseTable.vue';
 import BasePagination from '../../components/base/BasePagination.vue';
 import { inventoryInboundApi as inboundOrderApi } from '@/api/inventory';
+import { warehouseApi } from '@/api/basic';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
@@ -262,17 +319,13 @@ const { requireLogin } = useAuth();
 const searchForm = reactive({
   inboundNo: '',
   purchaseOrderNo: '',
+  warehouseId: '',
   warehouseName: '',
   status: '',
 });
 
 // 日期范围
 const dateRange = ref([]);
-
-// 分页参数
-const currentPage = ref(1);
-const pageSize = ref(10);
-const total = ref(0);
 
 // 表格数据
 const inboundList = ref([]);
@@ -281,6 +334,19 @@ const inboundList = ref([]);
 const dialogVisible = ref(false);
 const dialogTitle = ref('新增入库单');
 const formRef = ref(null);
+const detailDialogVisible = ref(false);
+
+// 详情数据
+const detailData = reactive({
+  inboundNo: '',
+  warehouseName: '',
+  inboundDate: '',
+  status: '',
+  purchaseOrderNo: '',
+  createTime: '',
+  remark: '',
+  items: [],
+});
 
 // 表单数据
 const form = reactive({
@@ -376,6 +442,34 @@ const getWarehouseName = (warehouseId) => {
   return warehouse ? warehouse.name : '';
 };
 
+// 查询仓库
+const queryWarehouses = async (queryString, callback) => {
+  try {
+    const res = await warehouseApi.search(queryString);
+    if (res.code === 200) {
+      const suggestions = res.data.map((item) => ({
+        value: item.warehouseName,
+        label: `${item.warehouseName} (${item.warehouseCode})`,
+        id: item.id,
+        warehouseName: item.warehouseName,
+        warehouseCode: item.warehouseCode,
+      }));
+      callback(suggestions);
+    } else {
+      callback([]);
+    }
+  } catch (error) {
+    console.error('查询仓库失败:', error);
+    callback([]);
+  }
+};
+
+// 选择仓库
+const handleSelectWarehouse = (item) => {
+  searchForm.warehouseId = item.id;
+  searchForm.warehouseName = item.warehouseName;
+};
+
 // 搜索
 const handleSearch = () => {
   getInbounds();
@@ -391,27 +485,38 @@ const resetForm = () => {
 };
 
 // 分页API调用
-const { loading: listLoading, execute: getInbounds } = usePaginationApi(
+const {
+  loading: listLoading,
+  total,
+  currentPage,
+  pageSize,
+  execute: getInbounds,
+  handleCurrentChange,
+  handleSizeChange,
+  resetPagination,
+} = usePaginationApi(
   async (params) => {
     try {
       // 构建请求参数
       const requestParams = {
         inboundNo: searchForm.inboundNo || '',
         purchaseOrderNo: searchForm.purchaseOrderNo,
-        warehouseName: searchForm.warehouseName,
         status: searchForm.status,
         startDate: dateRange.value[0] ? formatDate(dateRange.value[0]) : '',
         endDate: dateRange.value[1] ? formatDate(dateRange.value[1]) : '',
-        pageNum: currentPage.value,
-        pageSize: pageSize.value,
+        pageNum: params.page,
+        pageSize: params.size,
         orderBy: '',
         orderDirection: ''
       };
       
+      if (searchForm.warehouseId) {
+        requestParams.warehouseId = searchForm.warehouseId;
+      }
+      
       const response = await inboundOrderApi.getPage(requestParams);
       if (response && response.code === 200) {
         inboundList.value = response.data.list || [];
-        total.value = response.data.total || 0;
       } else {
         ElMessage.error(response?.msg || '获取入库列表失败');
       }
@@ -457,8 +562,8 @@ const handleDetail = async (row) => {
   try {
     const response = await inboundOrderApi.getById(row.id);
     if (response.code === 200) {
-      console.log('入库单详情:', response.data);
-      // 可以打开详情对话框显示详情
+      Object.assign(detailData, response.data);
+      detailDialogVisible.value = true;
     } else {
       ElMessage.error(response.msg || '获取入库单详情失败');
     }
@@ -581,16 +686,7 @@ const handleSubmit = async () => {
   });
 };
 
-// 分页
-const handleSizeChange = (size) => {
-  pageSize.value = size;
-  getInbounds();
-};
 
-const handleCurrentChange = (current) => {
-  currentPage.value = current;
-  getInbounds();
-};
 
 onMounted(() => {
   // 检查登录状态，只有登录后才获取数据
@@ -681,5 +777,33 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* 仓库选择下拉项样式 */
+.warehouse-item {
+  padding: 8px 0;
+}
+
+.warehouse-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.warehouse-code {
+  font-size: 12px;
+  color: #999;
+}
+
+.detail-container {
+  padding: 10px 0;
+}
+
+.detail-items-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin: 20px 0 10px;
 }
 </style>

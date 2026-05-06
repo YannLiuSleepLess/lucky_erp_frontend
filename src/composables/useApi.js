@@ -64,7 +64,7 @@ export function useApi(apiFn) {
 export function usePaginationApi(apiFn) {
   const loading = ref(false);
   const error = ref(null);
-  const data = ref([]);
+  const data = ref(null);
   const total = ref(0);
   const currentPage = ref(1);
   const pageSize = ref(10);
@@ -92,10 +92,12 @@ export function usePaginationApi(apiFn) {
         size: pageSize.value,
         ...params,
       });
-
-      if (isMounted.value && result) {
-        data.value = result.data?.list || [];
-        total.value = result.data?.total || 0;
+      
+      if (isMounted.value) {
+        data.value = result;
+        if (result?.data?.total !== undefined) {
+          total.value = Number(result.data.total);
+        }
       }
       return result;
     } catch (err) {
@@ -118,6 +120,7 @@ export function usePaginationApi(apiFn) {
   const handleCurrentChange = (page) => {
     if (!isMounted.value) return;
     currentPage.value = page;
+    execute();
   };
 
   /**
@@ -128,6 +131,7 @@ export function usePaginationApi(apiFn) {
     if (!isMounted.value) return;
     pageSize.value = size;
     currentPage.value = 1;
+    execute();
   };
 
   /**

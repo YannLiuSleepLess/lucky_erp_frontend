@@ -126,11 +126,29 @@
           <div class="form-item">
             <label class="form-label required">负责人</label>
             <div class="form-control">
-              <el-input
-                v-model="form.manager"
-                placeholder="请输入负责人"
+              <el-select
+                v-model="form.managerId"
+                placeholder="请选择负责人"
                 style="width: 100%"
-              />
+                filterable
+                :loading="userLoading"
+                :remote="true"
+                :remote-method="queryUsers"
+                @change="handleUserSelect"
+              >
+                <el-option
+                  v-for="user in userList"
+                  :key="user.id"
+                  :label="user.name + (user.account ? ' (' + user.account + ')' : '')"
+                  :value="user.id"
+                >
+                  <div class="user-option">
+                    <div class="user-name">{{ user.name }}</div>
+                    <div class="user-account" v-if="user.account">账号: {{ user.account }}</div>
+                    <div class="user-dept" v-if="user.deptName">部门: {{ user.deptName }}</div>
+                  </div>
+                </el-option>
+              </el-select>
             </div>
           </div>
           <div class="form-item">
@@ -222,9 +240,11 @@ import { ElMessageBox, ElMessage } from 'element-plus';
 import BaseTable from '../../components/base/BaseTable.vue';
 import BasePagination from '../../components/base/BasePagination.vue';
 import { warehouseApi } from '../../api/basic';
+import { userApi } from '../../api/system';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
+import { ElSelect, ElOption } from 'element-plus';
 
 // 认证检查
 const { requireLogin } = useAuth();
@@ -260,11 +280,17 @@ const form = reactive({
   region: '',
   address: '',
   manager: '',
+  managerId: '',
   contactPhone: '',
   storageCapacity: '',
   allowNegativeInventory: 0,
   status: 1,
 });
+
+// 用户列表
+const userList = ref([]);
+const userSearchKeyword = ref('');
+const userLoading = ref(false);
 
 // 表单验证规则
 const rules = {
@@ -274,6 +300,33 @@ const rules = {
   warehouseName: [
     { required: true, message: '请输入仓库名称', trigger: 'blur' },
   ],
+};
+
+// 查询用户
+const queryUsers = async () => {
+  try {
+    userLoading.value = true;
+    const res = await userApi.query({ keyword: userSearchKeyword.value });
+    if (res.code === 200) {
+      userList.value = res.data;
+    } else {
+      ElMessage.error(res.message || '获取用户列表失败');
+    }
+  } catch (error) {
+    console.error('获取用户列表失败:', error);
+    ElMessage.error('获取用户列表失败');
+  } finally {
+    userLoading.value = false;
+  }
+};
+
+// 选择用户
+const handleUserSelect = (userId) => {
+  const user = userList.value.find((u) => u.id === userId);
+  if (user) {
+    form.manager = user.name;
+    form.contactPhone = user.phone || '';
+  }
 };
 
 // 分页API调用
@@ -326,6 +379,7 @@ const handleAdd = () => {
   });
   form.status = 1;
   form.allowNegativeInventory = 0;
+  userList.value = [];
   dialogVisible.value = true;
 };
 
@@ -336,6 +390,8 @@ const handleEdit = async (row) => {
     if (res.code === 200) {
       dialogTitle.value = '编辑仓库';
       Object.assign(form, res.data);
+      form.managerId = '';
+      userList.value = [];
       dialogVisible.value = true;
     } else {
       ElMessage.error(res.message || '获取仓库详情失败');
@@ -453,6 +509,29 @@ onMounted(() => {
 <style scoped>
 .warehouse-container {
   padding: 24px;
+}
+
+/* 用户选择下拉项样式 */
+.user-option {
+  padding: 8px 0;
+}
+
+.user-option .user-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.user-option .user-account {
+  font-size: 12px;
+  color: #999;
+  margin-bottom: 2px;
+}
+
+.user-option .user-dept {
+  font-size: 12px;
+  color: #999;
 }
 
 .search-card {

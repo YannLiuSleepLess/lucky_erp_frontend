@@ -207,12 +207,7 @@
 
                       <!-- 操作列 -->
                       <div class="action-btns col-action">
-                        <span
-                          v-if="grandchild.menuType !== 3"
-                          class="action-link"
-                          @click="handleAdd(grandchild.id)"
-                          >新增</span
-                        >
+                        <span class="action-link placeholder"></span>
                         <span
                           class="action-link"
                           @click="handleEdit(grandchild)"
@@ -831,6 +826,12 @@ onMounted(() => {
 
 .action-link.danger {
   color: #f56c6c;
+}
+
+.action-link.placeholder {
+  visibility: hidden;
+  display: inline-block;
+  width: 30px;
 }
 
 .form-tip {

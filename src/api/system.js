@@ -97,6 +97,12 @@ export const roleApi = {
   getRoleMenus: (roleId) => {
     return service.get(`${API_PATHS.AUTH}/role/${roleId}/menus`);
   },
+  // 根据关键词搜索角色
+  search: (keyword) => {
+    return service.get(`${API_PATHS.AUTH}/role/search`, {
+      params: { keyword },
+    });
+  },
 };
 
 // 菜单管理API
@@ -228,5 +234,9 @@ export const authApi = {
   // 刷新令牌
   refresh: () => {
     return service.post(`${API_PATHS.AUTH}/refresh`);
+  },
+  // 获取图形验证码
+  getCaptcha: () => {
+    return service.get(`${API_PATHS.AUTH}/captcha`);
   },
 };

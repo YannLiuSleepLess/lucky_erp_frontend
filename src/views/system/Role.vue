@@ -46,7 +46,7 @@
         <el-table-column prop="id" label="角色ID" width="100" />
         <el-table-column prop="roleName" label="角色名称" />
         <el-table-column prop="roleCode" label="角色编码" />
-        <el-table-column prop="permissionFlag" label="权限标识" />
+
         <el-table-column prop="status" label="状态" width="100">
           <template #default="scope">
             <el-tag :type="scope.row.status === 1 ? 'success' : 'danger'">
@@ -95,12 +95,7 @@
         <el-form-item label="角色名称" prop="roleName">
           <el-input v-model="form.roleName" placeholder="请输入角色名称" />
         </el-form-item>
-        <el-form-item label="权限标识">
-          <el-input
-            v-model="form.permissionFlag"
-            placeholder="请输入权限标识"
-          />
-        </el-form-item>
+
         <el-form-item label="状态">
           <el-select v-model="form.status" style="width: 120px">
             <el-option label="启用" :value="1" />
@@ -151,6 +146,7 @@
           <div class="permission-group-title">
             <el-checkbox
               v-model="group.checked"
+              :indeterminate="group.indeterminate"
               @change="handleGroupCheck(group)"
             >
               {{ group.name }}
@@ -164,6 +160,7 @@
             >
               <el-checkbox
                 v-model="item.checked"
+                :indeterminate="item.indeterminate"
                 @change="handleItemCheck(group, item)"
               >
                 {{ item.name }}
@@ -245,7 +242,6 @@ const form = reactive({
   id: '',
   roleCode: '',
   roleName: '',
-  permissionFlag: '',
   roleDesc: '',
   status: 1,
 });
@@ -277,37 +273,42 @@ const { loading: listLoading, execute: getRoleList } = usePaginationApi(
 const getMenuList = async () => {
   try {
     const response = await menuApi.getAll();
-    // 转换菜单数据为权限组格式
     const menus = response.data;
 
-    // 构建菜单树形结构
+    if (!menus || menus.length === 0) {
+      permissionGroups.value = [];
+      return;
+    }
+
     const menuMap = new Map();
     const rootMenus = [];
 
-    // 首先将所有菜单放入Map
     menus.forEach((menu) => {
-      menuMap.set(menu.id, {
-        id: menu.id,
+      const menuId = String(menu.id);
+      const menuParentId = String(menu.parentId);
+      menuMap.set(menuId, {
+        id: menuId,
         name: menu.menuName,
-        parentId: menu.parentId,
+        parentId: menuParentId,
         checked: false,
+        indeterminate: false,
         children: [],
       });
     });
 
-    // 构建树形结构
     menus.forEach((menu) => {
-      if (menu.parentId === 0) {
-        rootMenus.push(menuMap.get(menu.id));
+      const menuId = String(menu.id);
+      const menuParentId = String(menu.parentId);
+      if (menuParentId === '0' || menuParentId === 'null' || menuParentId === 'undefined' || !menuParentId) {
+        rootMenus.push(menuMap.get(menuId));
       } else {
-        const parent = menuMap.get(menu.parentId);
+        const parent = menuMap.get(menuParentId);
         if (parent) {
-          parent.children.push(menuMap.get(menu.id));
+          parent.children.push(menuMap.get(menuId));
         }
       }
     });
 
-    // 转换为权限组格式
     permissionGroups.value = rootMenus;
   } catch (error) {
     ElMessage.error('获取菜单列表失败');
@@ -387,21 +388,16 @@ const handleEdit = async (row) => {
 // 权限管理
 const handlePermission = async (row) => {
   try {
-    // 调用查询单个角色信息接口
     const response = await roleApi.getById(row.id);
     const roleData = response.data;
     Object.assign(form, roleData);
-    // 获取菜单列表用于权限分配
     await getMenuList();
-    // 直接使用返回的menuIds设置菜单选中状态
     if (roleData.menuIds && Array.isArray(roleData.menuIds)) {
-      const assignedMenuIds = roleData.menuIds;
-      // 递归设置已分配菜单的选中状态
+      const assignedMenuIds = roleData.menuIds.map(id => String(id));
+      
       const setCheckedStatus = (menu) => {
-        // 确保类型一致，将menu.id转换为数字进行比较
-        if (assignedMenuIds.includes(Number(menu.id))) {
-          menu.checked = true;
-        }
+        menu.checked = assignedMenuIds.includes(menu.id);
+        menu.indeterminate = false;
         if (menu.children) {
           menu.children.forEach((child) => {
             setCheckedStatus(child);
@@ -411,6 +407,17 @@ const handlePermission = async (row) => {
 
       permissionGroups.value.forEach((group) => {
         setCheckedStatus(group);
+      });
+
+      permissionGroups.value.forEach((group) => {
+        if (group.children && group.children.length > 0) {
+          updateParentStatus(group, group.children);
+          group.children.forEach((item) => {
+            if (item.children && item.children.length > 0) {
+              updateParentStatus(item, item.children);
+            }
+          });
+        }
       });
     }
     permissionDialogVisible.value = true;
@@ -423,13 +430,9 @@ const handlePermission = async (row) => {
 // 获取角色已分配的菜单权限
 const getRoleMenus = async (roleId) => {
   try {
-    // 调用API获取角色已分配的菜单权限
-    // 注意：这里需要根据后端实际提供的API进行调整
-    // 假设后端提供了getRoleMenus接口
     const response = await roleApi.getRoleMenus(roleId);
-    const assignedMenuIds = response.data;
+    const assignedMenuIds = response.data.map(id => String(id));
 
-    // 递归设置已分配菜单的选中状态
     const setCheckedStatus = (menu) => {
       if (assignedMenuIds.includes(menu.id)) {
         menu.checked = true;
@@ -445,8 +448,6 @@ const getRoleMenus = async (roleId) => {
       setCheckedStatus(group);
     });
   } catch (error) {
-    // API调用失败时，不弹出错误消息，只在控制台输出错误信息
-    // 这样不会阻止整个权限管理流程
     console.error('获取角色菜单权限失败:', error);
   }
 };
@@ -473,9 +474,9 @@ const handleDelete = async (id) => {
 
 // 处理组选择
 const handleGroupCheck = (group) => {
-  // 递归设置所有子菜单的选中状态
   const setChecked = (menu, checked) => {
     menu.checked = checked;
+    menu.indeterminate = false;
     if (menu.children) {
       menu.children.forEach((child) => {
         setChecked(child, checked);
@@ -486,53 +487,60 @@ const handleGroupCheck = (group) => {
   setChecked(group, group.checked);
 };
 
+// 检查子节点的选中状态，返回 { allChecked, someChecked }
+const checkChildrenStatus = (menu) => {
+  if (!menu.children || menu.children.length === 0) {
+    return { allChecked: menu.checked, someChecked: menu.checked };
+  }
+  
+  const results = menu.children.map(child => checkChildrenStatus(child));
+  const allChecked = results.every(r => r.allChecked);
+  const someChecked = results.some(r => r.allChecked || r.someChecked);
+  
+  return { allChecked, someChecked };
+};
+
+// 更新父节点状态
+const updateParentStatus = (parent, children) => {
+  const { allChecked, someChecked } = checkChildrenStatus({ children });
+  
+  if (allChecked) {
+    parent.checked = true;
+    parent.indeterminate = false;
+  } else if (someChecked) {
+    parent.checked = false;
+    parent.indeterminate = true;
+  } else {
+    parent.checked = false;
+    parent.indeterminate = false;
+  }
+};
+
 // 处理项选择
 const handleItemCheck = (group, item) => {
-  // 检查当前项的所有子项是否都被选中
-  const checkChildren = (menu) => {
-    if (menu.children) {
-      return menu.children.every((child) => {
-        return child.checked && checkChildren(child);
-      });
-    }
-    return true;
-  };
-
-  // 设置当前项的选中状态
-  item.checked = item.checked;
-
-  // 检查当前组的所有项是否都被选中
-  group.checked = group.children.every((child) => {
-    return child.checked && checkChildren(child);
-  });
+  if (item.children && item.children.length > 0) {
+    const setChecked = (menu, checked) => {
+      menu.checked = checked;
+      menu.indeterminate = false;
+      if (menu.children) {
+        menu.children.forEach((child) => {
+          setChecked(child, checked);
+        });
+      }
+    };
+    setChecked(item, item.checked);
+  }
+  
+  updateParentStatus(group, group.children);
 };
 
 // 处理三级菜单选择
 const handleSubItemCheck = (item, subItem) => {
-  // 检查当前子项的所有子项是否都被选中
-  const checkChildren = (menu) => {
-    if (menu.children) {
-      return menu.children.every((child) => {
-        return child.checked && checkChildren(child);
-      });
-    }
-    return true;
-  };
-
-  // 设置当前子项的选中状态
-  subItem.checked = subItem.checked;
-
-  // 检查当前项的所有子项是否都被选中
-  item.checked = item.children.every((child) => {
-    return child.checked && checkChildren(child);
-  });
-
-  // 找到当前项所属的组并更新组的选中状态
+  updateParentStatus(item, item.children);
+  
   permissionGroups.value.forEach((group) => {
     if (group.children.includes(item)) {
-      group.checked = group.children.every((child) => {
-        return child.checked && checkChildren(child);
-      });
+      updateParentStatus(group, group.children);
     }
   });
 };
@@ -546,7 +554,6 @@ const handleSubmit = async () => {
         const submitData = {
           roleCode: form.roleCode,
           roleName: form.roleName,
-          permissionFlag: form.permissionFlag,
           roleDesc: form.roleDesc,
           status: form.status,
         };

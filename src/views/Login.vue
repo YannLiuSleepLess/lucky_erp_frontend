@@ -30,7 +30,7 @@
               type="text"
               v-model="loginForm.username"
               placeholder="请输入用户名"
-              value="admin"
+              value="SysAdmin"
             />
           </div>
         </div>
@@ -43,7 +43,7 @@
               type="password"
               v-model="loginForm.password"
               placeholder="请输入密码"
-              value="••••••••"
+              value="123456"
             />
           </div>
         </div>
@@ -125,13 +125,14 @@ const router = useRouter();
 
 const loginForm = reactive({
   tenantCustomId: '',
-  username: 'admin',
-  password: 'admin123',
+  username: 'SysAdmin',
+  password: '123456',
   captcha: '',
   remember: true,
 });
 
 const captchaUrl = ref('');
+const captchaId = ref('');
 const loading = ref(false);
 const tenantList = ref([]);
 
@@ -163,14 +164,28 @@ const loadTenantList = async () => {
 };
 
 // 初始化验证码
-const initCaptcha = () => {
-  // 暂时不实现验证码功能
-  console.log('初始化验证码');
+const initCaptcha = async () => {
+  try {
+    const response = await authApi.getCaptcha();
+    if (response.code === 200 && response.data) {
+      captchaId.value = response.data.captchaId;
+      captchaUrl.value = response.data.image;
+    }
+  } catch (error) {
+    console.error('获取验证码失败:', error);
+  }
 };
 
-const refreshCaptcha = () => {
-  // 暂时不实现验证码功能
-  console.log('刷新验证码');
+const refreshCaptcha = async () => {
+  try {
+    const response = await authApi.getCaptcha();
+    if (response.code === 200 && response.data) {
+      captchaId.value = response.data.captchaId;
+      captchaUrl.value = response.data.image;
+    }
+  } catch (error) {
+    console.error('刷新验证码失败:', error);
+  }
 };
 
 const handleLogin = async () => {
@@ -187,11 +202,10 @@ const handleLogin = async () => {
     alert('请输入密码');
     return;
   }
-  // 暂时跳过验证码验证，因为验证码功能尚未实现
-  // if (!loginForm.captcha) {
-  //   alert('请输入验证码')
-  //   return
-  // }
+  if (!loginForm.captcha) {
+    alert('请输入验证码');
+    return;
+  }
 
   try {
     loading.value = true;
@@ -201,6 +215,8 @@ const handleLogin = async () => {
       account: loginForm.username,
       password: loginForm.password,
       tenantCustomId: loginForm.tenantCustomId,
+      captchaId: captchaId.value,
+      captchaCode: loginForm.captcha,
     });
 
     // 处理响应
@@ -225,9 +241,11 @@ const handleLogin = async () => {
       router.push('/home');
     } else {
       alert(response.msg || '登录失败');
+      refreshCaptcha();
     }
   } catch (error) {
     console.error('登录错误:', error);
+    refreshCaptcha();
     // 更详细的错误处理
     if (error.response) {
       // 服务器返回错误状态码

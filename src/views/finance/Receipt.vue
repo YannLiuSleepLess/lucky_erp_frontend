@@ -33,10 +33,12 @@
         </el-form-item>
         <el-form-item label="收款日期">
           <el-date-picker
-            v-model="searchForm.receiptDate"
-            type="date"
-            placeholder="请选择收款日期"
-            style="width: 200px"
+            v-model="dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 260px"
           />
         </el-form-item>
         <el-form-item>
@@ -59,6 +61,7 @@
       <!-- 数据表格 -->
       <BaseTable :data="receiptList" :show-action="true" action-width="200">
         <el-table-column prop="receiptNo" label="收款单号" />
+        <el-table-column prop="receivableNo" label="应收单号" />
         <el-table-column prop="customerName" label="客户" />
         <el-table-column prop="amount" label="收款金额" />
         <el-table-column prop="receiptMethod" label="收款方式" width="120">
@@ -68,16 +71,8 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="account" label="收款账户" />
         <el-table-column prop="receiptDate" label="收款日期" width="180" />
-        <el-table-column prop="status" label="状态" width="100">
-          <template #default="scope">
-            <el-tag :type="getStatusType(scope.row.status)">
-              {{ getStatusText(scope.row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="creator" label="创建人" />
+        <el-table-column prop="remark" label="备注" />
         <template #action="{ row }">
           <div class="action-btns">
             <el-button size="small" @click="handleView(row)">详情</el-button>
@@ -184,7 +179,7 @@ import { receivableApi } from '@/api/finance';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
-import { formatDateOnly } from '../../utils/date';
+import { formatDate } from '../../utils/date';
 
 // 认证检查
 const { requireLogin } = useAuth();
@@ -194,13 +189,12 @@ const searchForm = reactive({
   receiptNo: '',
   customerId: '',
   receiptMethod: '',
-  receiptDate: '',
+  collectionDateStart: '',
+  collectionDateEnd: '',
 });
 
-// 分页参数
-const currentPage = ref(1);
-const pageSize = ref(10);
-const total = ref(4);
+// 日期范围
+const dateRange = ref([]);
 
 // 表格数据
 const receiptList = ref([]);
@@ -316,69 +310,47 @@ const resetForm = () => {
   Object.keys(searchForm).forEach((key) => {
     searchForm[key] = '';
   });
+  dateRange.value = [];
   getReceipts();
 };
 
 // 分页API调用
-const { loading: listLoading, execute: getReceipts } = usePaginationApi(
+const {
+  loading: listLoading,
+  total,
+  currentPage,
+  pageSize,
+  execute: getReceipts,
+  handleCurrentChange,
+  handleSizeChange,
+  resetPagination,
+} = usePaginationApi(
   async (params) => {
     try {
-      // 调用获取所有应收账款接口
-      const response = await receivableApi.getAll();
+      const queryParams = {
+        collectionNo: searchForm.receiptNo || undefined,
+        customerId: searchForm.customerId ? parseInt(searchForm.customerId) : undefined,
+        collectionMethod: searchForm.receiptMethod || undefined,
+        collectionDateStart: dateRange.value && dateRange.value[0] ? formatDate(dateRange.value[0]).split(' ')[0] : undefined,
+        collectionDateEnd: dateRange.value && dateRange.value[1] ? formatDate(dateRange.value[1]).split(' ')[0] : undefined,
+        pageNum: params.page,
+        pageSize: params.size,
+      };
+
+      const response = await receivableApi.getCollectionRecordPage(queryParams);
 
       if (response && response.code === 200) {
-        const receivables = Array.isArray(response.data)
-          ? response.data
-          : [response.data];
-
-        // 提取所有收款记录
-        const receipts = [];
-        receivables.forEach((receivable) => {
-          if (
-            receivable.collectionRecords &&
-            Array.isArray(receivable.collectionRecords)
-          ) {
-            receivable.collectionRecords.forEach((record) => {
-              receipts.push({
-                id: record.id,
-                receiptNo: record.collectionNo,
-                customerName: receivable.customerName || '未知客户',
-                amount: `¥${record.collectionAmount?.toFixed(2) || '0.00'}`,
-                receiptMethod: record.collectionMethod,
-                account: '银行账户', // 假设默认银行账户
-                receiptDate: formatDateOnly(record.collectionDate),
-                status: '1', // 假设收款记录都是已审核状态
-                creator: '系统',
-              });
-            });
-          }
-        });
-
-        // 应用搜索过滤
-        let filteredReceipts = receipts;
-        if (searchForm.receiptNo) {
-          filteredReceipts = filteredReceipts.filter((receipt) =>
-            receipt.receiptNo.includes(searchForm.receiptNo)
-          );
-        }
-        if (searchForm.customerId) {
-          filteredReceipts = filteredReceipts.filter(
-            (receipt) => receipt.customerId === searchForm.customerId
-          );
-        }
-        if (searchForm.receiptMethod) {
-          filteredReceipts = filteredReceipts.filter(
-            (receipt) => receipt.receiptMethod === searchForm.receiptMethod
-          );
-        }
-        if (searchForm.receiptDate) {
-          filteredReceipts = filteredReceipts.filter(
-            (receipt) => receipt.receiptDate === searchForm.receiptDate
-          );
-        }
-
-        receiptList.value = filteredReceipts;
-        total.value = filteredReceipts.length;
+        const pageData = response.data;
+        receiptList.value = (pageData.list || []).map((item) => ({
+          id: item.id,
+          receiptNo: item.collectionNo,
+          receivableNo: item.receivableNo || '',
+          customerName: item.customerName || '未知客户',
+          amount: `¥${item.collectionAmount?.toFixed(2) || '0.00'}`,
+          receiptMethod: item.collectionMethod,
+          receiptDate: formatDate(item.collectionDate),
+          remark: item.remark || '',
+        }));
       } else {
         ElMessage.error(response?.msg || '获取收款列表失败');
       }
@@ -507,16 +479,7 @@ const handleSubmit = async () => {
   });
 };
 
-// 分页
-const handleSizeChange = (size) => {
-  pageSize.value = size;
-  getReceipts();
-};
 
-const handleCurrentChange = (current) => {
-  currentPage.value = current;
-  getReceipts();
-};
 
 onMounted(() => {
   // 检查登录状态，只有登录后才获取数据

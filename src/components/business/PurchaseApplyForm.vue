@@ -16,7 +16,10 @@
           <template #default="{ item }">
             <div class="user-item">
               <div class="user-name">{{ item.name }}</div>
-              <div class="user-account">账号: {{ item.account }}</div>
+              <div class="user-info">
+                <span class="user-account">账号: {{ item.account }}</span>
+                <span class="user-dept" v-if="item.deptName">部门: {{ item.deptName }}</span>
+              </div>
             </div>
           </template>
         </el-autocomplete>
@@ -59,6 +62,8 @@
                 v-model.number="scope.row.applyQuantity"
                 type="number"
                 placeholder="请输入数量"
+                min="0"
+                @input="handleQuantityInput(scope.row)"
               />
             </template>
           </el-table-column>
@@ -150,6 +155,28 @@ const rules = {
   ],
 };
 
+// 处理数量输入
+const handleQuantityInput = (item) => {
+  if (item.applyQuantity < 0) {
+    item.applyQuantity = 0;
+  }
+};
+
+// 验证明细项
+const validateItems = () => {
+  for (const item of form.value.items) {
+    if (!item.materialId) {
+      ElMessage.error('请选择物料');
+      return false;
+    }
+    if (!item.applyQuantity || item.applyQuantity <= 0) {
+      ElMessage.error('申请数量必须大于0');
+      return false;
+    }
+  }
+  return true;
+};
+
 // 查询用户
 const queryUsers = async (queryString, callback) => {
   try {
@@ -161,6 +188,7 @@ const queryUsers = async (queryString, callback) => {
         id: item.id,
         name: item.name,
         account: item.account,
+        deptName: item.deptName || '',
       }));
       callback(suggestions);
     } else {
@@ -228,7 +256,27 @@ const removeItem = (index) => {
 // 验证表单
 defineExpose({
   validate: (callback) => {
-    return formRef.value.validate(callback);
+    if (typeof callback === 'function') {
+      formRef.value.validate((valid) => {
+        if (valid) {
+          const itemsValid = validateItems();
+          callback(itemsValid);
+        } else {
+          callback(false);
+        }
+      });
+    } else {
+      return new Promise((resolve) => {
+        formRef.value.validate((valid) => {
+          if (valid) {
+            const itemsValid = validateItems();
+            resolve(itemsValid);
+          } else {
+            resolve(false);
+          }
+        });
+      });
+    }
   },
   resetFields: () => {
     formRef.value.resetFields();
@@ -255,7 +303,18 @@ defineExpose({
   margin-bottom: 4px;
 }
 
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .user-account {
+  font-size: 12px;
+  color: #999;
+}
+
+.user-dept {
   font-size: 12px;
   color: #999;
 }

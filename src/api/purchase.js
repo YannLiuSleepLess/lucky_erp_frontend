@@ -70,8 +70,10 @@ export const purchaseOrderApi = {
     return service.delete(`${API_PATHS.PURCHASE}/order/${id}`);
   },
   // 审核采购订单
-  audit: (id) => {
-    return service.put(`${API_PATHS.PURCHASE}/order/${id}/audit`);
+  audit: (id, warehouseId) => {
+    return service.put(`${API_PATHS.PURCHASE}/order/${id}/audit`, null, {
+      params: { warehouseId },
+    });
   },
   // 拒绝采购订单
   reject: (id) => {

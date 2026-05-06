@@ -14,6 +14,33 @@ export const PURCHASE_APPLY_STATUS_TEXT = {
   3: '已拒绝',
 };
 
+// 采购申请执行状态
+export const PURCHASE_APPLY_EXECUTION_STATUS = {
+  NOT_STARTED: 1,    // 未开始
+  IN_PROGRESS: 2,     // 处理中
+  ALL_COMPLETED: 3,   // 全部完成
+  PARTIAL_REJECTED: 4, // 部分拒绝
+  ALL_REJECTED: 5,    // 全部拒绝
+};
+
+// 采购申请执行状态文本
+export const PURCHASE_APPLY_EXECUTION_STATUS_TEXT = {
+  1: '未开始',
+  2: '处理中',
+  3: '全部完成',
+  4: '部分拒绝',
+  5: '全部拒绝',
+};
+
+// 采购申请执行状态类型
+export const PURCHASE_APPLY_EXECUTION_STATUS_TYPE = {
+  1: 'info',
+  2: 'warning',
+  3: 'success',
+  4: 'danger',
+  5: 'danger',
+};
+
 // 采购申请状态类型
 export const PURCHASE_APPLY_STATUS_TYPE = {
   1: 'warning',

@@ -195,47 +195,55 @@ export const inventoryTransferApi = {
   },
 };
 
+// 库存查询相关API
+export const inventoryQueryApi = {
+  // 根据仓库和物料关键字查询库存
+  queryByWarehouseAndMaterial: (params) => {
+    return service.post(`${API_PATHS.INVENTORY}/stock/query`, params);
+  },
+};
+
 // 库存盘点单管理API
 export const inventoryCheckApi = {
   // 创建库存盘点单
   create: (data) => {
-    return service.post(`${API_PATHS.INVENTORY}/inventory-check`, data);
+    return service.post(`${API_PATHS.INVENTORY}/check`, data);
   },
   // 更新库存盘点单
   update: (id, data) => {
-    return service.put(`${API_PATHS.INVENTORY}/inventory-check/${id}`, data);
+    return service.put(`${API_PATHS.INVENTORY}/check/${id}`, data);
   },
   // 删除库存盘点单
   delete: (id) => {
-    return service.delete(`${API_PATHS.INVENTORY}/inventory-check/${id}`);
+    return service.delete(`${API_PATHS.INVENTORY}/check/${id}`);
   },
   // 根据ID获取库存盘点单
   getById: (id) => {
-    return service.get(`${API_PATHS.INVENTORY}/inventory-check/${id}`);
+    return service.get(`${API_PATHS.INVENTORY}/check/${id}`);
   },
   // 获取库存盘点单列表
   getList: () => {
-    return service.get(`${API_PATHS.INVENTORY}/inventory-check/list`);
+    return service.get(`${API_PATHS.INVENTORY}/check/list`);
   },
   // 根据状态获取库存盘点单列表
   getByStatus: (status) => {
     return service.get(
-      `${API_PATHS.INVENTORY}/inventory-check/status/${status}`
+      `${API_PATHS.INVENTORY}/check/status/${status}`
     );
   },
   // 根据仓库ID获取库存盘点单列表
   getByWarehouse: (warehouseId) => {
     return service.get(
-      `${API_PATHS.INVENTORY}/inventory-check/warehouse/${warehouseId}`
+      `${API_PATHS.INVENTORY}/check/warehouse/${warehouseId}`
     );
   },
   // 确认库存盘点单
   confirm: (id) => {
-    return service.post(`${API_PATHS.INVENTORY}/inventory-check/${id}/confirm`);
+    return service.post(`${API_PATHS.INVENTORY}/check/${id}/confirm`);
   },
   // 取消库存盘点单
   cancel: (id) => {
-    return service.post(`${API_PATHS.INVENTORY}/inventory-check/${id}/cancel`);
+    return service.post(`${API_PATHS.INVENTORY}/check/${id}/cancel`);
   },
   // 分页查询库存盘点单
   getPage: (params) => {

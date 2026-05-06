@@ -11,9 +11,14 @@ export default defineConfig({
     }
   },
   server: {
+    port: 8000,
     proxy: {
       '/api': {
-        target: 'http://192.168.137.129:9080',
+        // 生产
+        target: 'http://192.168.137.129:31080',
+        
+        // 开发
+        // target: 'http://192.168.137.129:9080',
         changeOrigin: true,
         secure: false
       }

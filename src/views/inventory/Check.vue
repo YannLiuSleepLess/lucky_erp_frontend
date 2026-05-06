@@ -13,16 +13,20 @@
             </div>
             <div class="search-item">
               <label class="search-label">盘点仓库</label>
-              <el-select
-                v-model="searchForm.warehouseId"
-                placeholder="全部仓库"
-                style="width: 120px"
+              <el-autocomplete
+                v-model="searchForm.warehouseName"
+                :fetch-suggestions="searchWarehouse"
+                placeholder="请输入仓库名称或编码"
+                :trigger-on-focus="true"
+                @select="handleSearchWarehouseSelect"
               >
-                <el-option label="全部" value="" />
-                <el-option label="总部主仓库" value="1" />
-                <el-option label="华东分仓库" value="2" />
-                <el-option label="华南分仓库" value="3" />
-              </el-select>
+                <template #default="{ item }">
+                  <div class="warehouse-item">
+                    <div class="warehouse-name">{{ item.warehouseName }}</div>
+                    <div class="warehouse-code">编码: {{ item.warehouseCode }}</div>
+                  </div>
+                </template>
+              </el-autocomplete>
             </div>
             <div class="search-item">
               <label class="search-label">盘点状态</label>
@@ -32,9 +36,9 @@
                 style="width: 120px"
               >
                 <el-option label="全部" value="" />
-                <el-option label="待盘点" value="0" />
-                <el-option label="盘点中" value="1" />
-                <el-option label="已完成" value="2" />
+                <el-option label="待确认" value="1" />
+                <el-option label="已确认" value="2" />
+                <el-option label="已取消" value="3" />
               </el-select>
             </div>
             <div class="search-item">
@@ -46,6 +50,7 @@
                 start-placeholder="开始日期"
                 end-placeholder="结束日期"
                 style="width: 300px"
+                value-format="YYYY-MM-DD"
               />
             </div>
             <div class="search-btns">
@@ -63,27 +68,28 @@
             >
             <el-button type="default" @click="handleExport">导出</el-button>
           </div>
-          <BaseTable :data="checkList" :show-action="true" action-width="150">
+          <BaseTable :data="checkList" :show-action="true" action-width="160">
             <el-table-column prop="checkNo" label="盘点单号" />
             <el-table-column prop="warehouseName" label="盘点仓库" />
-            <el-table-column prop="materialCount" label="盘点物料数" />
-            <el-table-column prop="profitCount" label="盘盈数量" width="100">
+            <el-table-column prop="totalItemCount" label="盘点物料数" />
+            <el-table-column prop="profitItemCount" label="盘盈数量" width="100">
               <template #default="scope">
-                <span v-if="scope.row.profitCount" style="color: #52c41a"
-                  >+{{ scope.row.profitCount }}</span
+                <span v-if="scope.row.profitItemCount" style="color: #52c41a"
+                  >+{{ scope.row.profitItemCount }}</span
                 >
                 <span v-else>-</span>
               </template>
             </el-table-column>
-            <el-table-column prop="lossCount" label="盘亏数量" width="100">
+            <el-table-column prop="lossItemCount" label="盘亏数量" width="100">
               <template #default="scope">
-                <span v-if="scope.row.lossCount" style="color: #f5222d"
-                  >-{{ scope.row.lossCount }}</span
+                <span v-if="scope.row.lossItemCount" style="color: #f5222d"
+                  >-{{ scope.row.lossItemCount }}</span
                 >
                 <span v-else>-</span>
               </template>
             </el-table-column>
             <el-table-column prop="checkDate" label="盘点日期" />
+            <el-table-column prop="remark" label="备注" />
             <el-table-column prop="status" label="状态" width="100">
               <template #default="scope">
                 <el-tag :type="getStatusType(scope.row.status)">
@@ -91,43 +97,24 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="checker" label="盘点人" />
             <template #action="{ row }">
               <div class="action-btns">
                 <el-button
                   link
                   @click="handleDetail(row)"
-                  v-if="row.status === '2'"
+                  v-if="row.status === 1 || row.status === 2 || row.status === 3 || row.status === '1' || row.status === '2' || row.status === '3'"
                   >详情</el-button
-                >
-                <el-button
-                  link
-                  @click="handleContinue(row)"
-                  v-if="row.status === '1'"
-                  >继续盘点</el-button
-                >
-                <el-button
-                  link
-                  @click="handleDetail(row)"
-                  v-if="row.status === '1'"
-                  >详情</el-button
-                >
-                <el-button
-                  link
-                  @click="handleStart(row)"
-                  v-if="row.status === '0'"
-                  >开始盘点</el-button
                 >
                 <el-button
                   link
                   @click="handleEdit(row)"
-                  v-if="row.status === '0'"
+                  v-if="row.status === 1 || row.status === '1'"
                   >编辑</el-button
                 >
                 <el-button
                   link
                   @click="handleDelete(row.id)"
-                  v-if="row.status === '0'"
+                  v-if="row.status === 1 || row.status === '1'"
                   style="color: #f5222d"
                   >删除</el-button
                 >
@@ -156,11 +143,21 @@
           />
         </el-form-item>
         <el-form-item label="盘点仓库" prop="warehouseId">
-          <el-select v-model="form.warehouseId" placeholder="请选择仓库">
-            <el-option label="总部主仓库" value="1" />
-            <el-option label="华东分仓库" value="2" />
-            <el-option label="华南分仓库" value="3" />
-          </el-select>
+          <el-autocomplete
+            v-model="form.warehouseName"
+            :fetch-suggestions="searchWarehouse"
+            placeholder="请输入仓库名称或编码"
+            :trigger-on-focus="true"
+            @select="handleFormWarehouseSelect"
+            style="width: 200px"
+          >
+            <template #default="{ item }">
+              <div class="warehouse-item">
+                <div class="warehouse-name">{{ item.warehouseName }}</div>
+                <div class="warehouse-code">编码: {{ item.warehouseCode }}</div>
+              </div>
+            </template>
+          </el-autocomplete>
         </el-form-item>
         <el-form-item label="盘点日期" prop="checkDate">
           <el-date-picker
@@ -168,6 +165,7 @@
             type="date"
             placeholder="请选择盘点日期"
             style="width: 200px"
+            value-format="YYYY-MM-DD"
           />
         </el-form-item>
         <el-form-item label="备注" prop="remark">
@@ -179,29 +177,27 @@
         </el-form-item>
         <el-form-item label="盘点明细" prop="items">
           <el-table :data="form.items" style="width: 100%">
-            <el-table-column label="物料名称" width="180">
+            <el-table-column label="物料名称" width="150">
               <template #default="scope">
-                <el-select
-                  v-model="scope.row.materialId"
-                  placeholder="请选择物料"
+                <el-autocomplete
+                  v-model="scope.row.materialKeyword"
+                  :fetch-suggestions="(query, cb) => searchMaterial(scope.$index, query, cb)"
+                  placeholder="请输入物料名称"
+                  :trigger-on-focus="true"
+                  @select="(item) => handleMaterialSelect(scope.$index, item)"
+                  style="width: 100%"
                 >
-                  <el-option
-                    v-for="material in materialList"
-                    :key="material.id"
-                    :label="material.name"
-                    :value="material.id"
-                  />
-                </el-select>
+                  <template #default="{ item }">
+                    <div class="material-item">
+                      <div class="material-name">{{ item.materialName }}</div>
+                    </div>
+                  </template>
+                </el-autocomplete>
               </template>
             </el-table-column>
-            <el-table-column label="规格" width="120">
+            <el-table-column label="物料编码" width="120">
               <template #default="scope">
-                <el-input v-model="scope.row.spec" placeholder="规格" />
-              </template>
-            </el-table-column>
-            <el-table-column label="单位" width="80">
-              <template #default="scope">
-                <el-input v-model="scope.row.unit" placeholder="单位" />
+                <el-input v-model="scope.row.materialCode" placeholder="编码" disabled />
               </template>
             </el-table-column>
             <el-table-column label="系统库存" width="100">
@@ -210,6 +206,7 @@
                   v-model.number="scope.row.systemQuantity"
                   type="number"
                   placeholder="系统库存"
+                  disabled
                 />
               </template>
             </el-table-column>
@@ -224,15 +221,30 @@
             </el-table-column>
             <el-table-column label="差异数量" width="100">
               <template #default="scope">
-                {{ scope.row.actualQuantity - scope.row.systemQuantity }}
+                <el-input
+                  v-model.number="scope.row.diffQuantity"
+                  :value="scope.row.actualQuantity - scope.row.systemQuantity"
+                  placeholder="差异数量"
+                  disabled
+                />
               </template>
             </el-table-column>
             <el-table-column label="差异原因" width="150">
               <template #default="scope">
                 <el-input
-                  v-model="scope.row.differenceReason"
+                  v-model="scope.row.diffReason"
                   placeholder="差异原因"
                 />
+              </template>
+            </el-table-column>
+            <el-table-column label="规格" width="120">
+              <template #default="scope">
+                <el-input v-model="scope.row.spec" placeholder="规格" disabled />
+              </template>
+            </el-table-column>
+            <el-table-column label="单位" width="80">
+              <template #default="scope">
+                <el-input v-model="scope.row.unit" placeholder="单位" disabled />
               </template>
             </el-table-column>
             <el-table-column label="操作" width="80">
@@ -258,15 +270,69 @@
         </span>
       </template>
     </el-dialog>
+
+    <!-- 详情对话框 -->
+    <el-dialog v-model="detailDialogVisible" title="盘点单详情" width="800px">
+      <div class="detail-container">
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="盘点单号">{{ detailData.checkNo || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="盘点日期">{{ detailData.checkDate || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="盘点仓库">{{ detailData.warehouseName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="getStatusType(detailData.status)">
+              {{ getStatusText(detailData.status) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="盘点物料数">{{ detailData.totalItemCount || 0 }}</el-descriptions-item>
+          <el-descriptions-item label="盘盈数量" :content-style="{ color: '#52c41a' }">
+            {{ detailData.profitItemCount || 0 }}
+          </el-descriptions-item>
+          <el-descriptions-item label="盘亏数量" :content-style="{ color: '#f5222d' }">
+            {{ detailData.lossItemCount || 0 }}
+          </el-descriptions-item>
+          <el-descriptions-item label="备注" :span="2">{{ detailData.remark || '-' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <div class="detail-items-title">盘点明细</div>
+        <el-table :data="detailData.items" border style="width: 100%">
+          <el-table-column prop="materialCode" label="物料编码" width="130" />
+          <el-table-column prop="materialName" label="物料名称" />
+          <el-table-column prop="spec" label="规格" width="120" />
+          <el-table-column prop="unit" label="单位" width="80" />
+          <el-table-column prop="systemQuantity" label="系统库存" width="100" align="right" />
+          <el-table-column prop="actualQuantity" label="实际库存" width="100" align="right" />
+          <el-table-column prop="diffQuantity" label="差异数量" width="100" align="right">
+            <template #default="scope">
+              <span :style="{ color: scope.row.diffQuantity > 0 ? '#52c41a' : scope.row.diffQuantity < 0 ? '#f5222d' : '#666' }">
+                {{ scope.row.diffQuantity }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="diffReason" label="差异原因" />
+        </el-table>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="detailDialogVisible = false">关闭</el-button>
+          <el-button
+            type="primary"
+            @click="handleConfirm"
+            v-if="detailData.status === 1 || detailData.status === '1'"
+          >确认</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, onMounted, nextTick } from 'vue';
 import { ElMessageBox, ElMessage } from 'element-plus';
 import BaseTable from '../../components/base/BaseTable.vue';
 import BasePagination from '../../components/base/BasePagination.vue';
 import { inventoryCheckApi } from '@/api/inventory';
+import { inventoryQueryApi } from '@/api/inventory';
+import { warehouseApi } from '@/api/basic';
 import { useApi, usePaginationApi } from '../../composables/useApi';
 import { useForm } from '../../composables/useForm';
 import { useAuth } from '../../hooks/useAuth';
@@ -279,14 +345,10 @@ const { requireLogin } = useAuth();
 const searchForm = reactive({
   checkNo: '',
   warehouseId: '',
+  warehouseName: '',
   status: '',
   dateRange: [],
 });
-
-// 分页参数
-const currentPage = ref(1);
-const pageSize = ref(10);
-const total = ref(0);
 
 // 表格数据
 const checkList = ref([]);
@@ -296,14 +358,31 @@ const dialogVisible = ref(false);
 const dialogTitle = ref('新增盘点单');
 const formRef = ref(null);
 
+// 详情对话框
+const detailDialogVisible = ref(false);
+const detailData = reactive({
+  id: '',
+  checkNo: '',
+  warehouseId: '',
+  warehouseName: '',
+  checkDate: '',
+  remark: '',
+  status: '',
+  totalItemCount: 0,
+  profitItemCount: 0,
+  lossItemCount: 0,
+  items: [],
+});
+
 // 表单数据
 const form = reactive({
   id: '',
   checkNo: '',
   warehouseId: '',
+  warehouseName: '',
   checkDate: '',
   remark: '',
-  status: '0',
+  status: '1',
   items: [],
 });
 
@@ -315,11 +394,7 @@ const warehouseList = ref([
 ]);
 
 // 物料列表
-const materialList = ref([
-  { id: 1, name: '华为Mate 60 Pro' },
-  { id: 2, name: 'iPhone 15 Pro Max' },
-  { id: 3, name: '小米14 Ultra' },
-]);
+const materialList = ref([]);
 
 // 表单验证规则
 const rules = {
@@ -331,12 +406,9 @@ const rules = {
 // 获取状态类型
 const getStatusType = (status) => {
   const statusMap = {
-    0: 'warning',
-    1: 'processing',
+    1: 'warning',
     2: 'success',
-    0: 'warning',
-    1: 'processing',
-    2: 'success',
+    3: 'info',
   };
   return statusMap[status] || 'info';
 };
@@ -344,15 +416,93 @@ const getStatusType = (status) => {
 // 获取状态文本
 const getStatusText = (status) => {
   switch (status) {
-    case '0':
-      return '待盘点';
+    case 1:
     case '1':
-      return '盘点中';
+      return '待确认';
+    case 2:
     case '2':
-      return '已完成';
+      return '已确认';
+    case 3:
+    case '3':
+      return '已取消';
     default:
       return '';
   }
+};
+
+// 搜索仓库
+const searchWarehouse = async (queryString, cb) => {
+  try {
+    const response = await warehouseApi.search(queryString);
+    if (response && response.code === 200) {
+      const suggestions = response.data.map((item) => ({
+        value: item.warehouseName,
+        label: `${item.warehouseName} (${item.warehouseCode})`,
+        id: item.id,
+        warehouseName: item.warehouseName,
+        warehouseCode: item.warehouseCode,
+      }));
+      cb(suggestions);
+    } else {
+      cb([]);
+    }
+  } catch (error) {
+    console.error('搜索仓库失败:', error);
+    cb([]);
+  }
+};
+
+// 搜索栏选择仓库
+const handleSearchWarehouseSelect = (item) => {
+  searchForm.warehouseId = item.id;
+  searchForm.warehouseName = item.warehouseName;
+};
+
+// 表单选择仓库
+const handleFormWarehouseSelect = (item) => {
+  form.warehouseId = item.id;
+  form.warehouseName = item.warehouseName;
+};
+
+// 搜索物料
+const searchMaterial = async (index, query, cb) => {
+  if (!form.warehouseId) {
+    ElMessage.warning('请先选择盘点仓库');
+    cb([]);
+    return;
+  }
+  try {
+    const response = await inventoryQueryApi.queryByWarehouseAndMaterial({
+      warehouseId: form.warehouseId,
+      materialKeyword: query || '',
+    });
+    if (response && response.code === 200) {
+      const suggestions = (response.data || []).map((item) => ({
+        value: `${item.materialName} (${item.materialCode})`,
+        label: `${item.materialName} (${item.materialCode})`,
+        ...item,
+      }));
+      cb(suggestions);
+    } else {
+      cb([]);
+    }
+  } catch (error) {
+    console.error('搜索物料失败:', error);
+    cb([]);
+  }
+};
+
+// 选择物料
+const handleMaterialSelect = (index, item) => {
+  form.items[index].materialId = item.materialId;
+  form.items[index].materialCode = item.materialCode;
+  form.items[index].materialName = item.materialName;
+  form.items[index].spec = item.spec || '';
+  form.items[index].unit = item.unit || '';
+  form.items[index].systemQuantity = item.currentQuantity || 0;
+  form.items[index].materialKeyword = `${item.materialName} (${item.materialCode})`;
+  // 重置实际库存
+  form.items[index].actualQuantity = 0;
 };
 
 // 搜索
@@ -373,26 +523,46 @@ const resetForm = () => {
 };
 
 // 分页API调用
-const { loading: listLoading, execute: getChecks } = usePaginationApi(
+const {
+  loading: listLoading,
+  total,
+  currentPage,
+  pageSize,
+  execute: getChecks,
+  handleCurrentChange,
+  handleSizeChange,
+  resetPagination,
+} = usePaginationApi(
   async (params) => {
     try {
-      // 构建请求参数
+      // 构建请求参数 - 只在有值时携带
       const requestParams = {
-        checkNo: searchForm.checkNo,
-        warehouseId: searchForm.warehouseId ? parseInt(searchForm.warehouseId) : 0,
-        status: searchForm.status ? parseInt(searchForm.status) : 0,
-        startDate: searchForm.dateRange[0] ? formatDate(searchForm.dateRange[0]) : '',
-        endDate: searchForm.dateRange[1] ? formatDate(searchForm.dateRange[1]) : '',
-        pageNum: currentPage.value,
-        pageSize: pageSize.value,
-        orderBy: '',
-        orderDirection: ''
+        pageNum: params.page,
+        pageSize: params.size
       };
+      
+      if (searchForm.checkNo) {
+        requestParams.checkNo = searchForm.checkNo;
+      }
+      if (searchForm.warehouseId) {
+        requestParams.warehouseId = searchForm.warehouseId;
+      }
+      if (searchForm.warehouseName) {
+        requestParams.warehouseName = searchForm.warehouseName;
+      }
+      if (searchForm.status) {
+        requestParams.status = searchForm.status;
+      }
+      if (searchForm.dateRange && searchForm.dateRange[0]) {
+        requestParams.startDate = `${searchForm.dateRange[0]}T00:00:00`;
+      }
+      if (searchForm.dateRange && searchForm.dateRange[1]) {
+        requestParams.endDate = `${searchForm.dateRange[1]}T23:59:59`;
+      }
       
       const response = await inventoryCheckApi.getPage(requestParams);
       if (response && response.code === 200) {
         checkList.value = response.data.list;
-        total.value = response.data.total;
       } else {
         ElMessage.error(response?.msg || '获取盘点列表失败');
       }
@@ -410,7 +580,7 @@ const handleAdd = () => {
   Object.keys(form).forEach((key) => {
     form[key] = '';
   });
-  form.status = '0';
+  form.status = '1';
   form.items = [];
   addItem();
   dialogVisible.value = true;
@@ -438,8 +608,11 @@ const handleDetail = async (row) => {
   try {
     const response = await inventoryCheckApi.getById(row.id);
     if (response.code === 200) {
-      console.log('盘点单详情:', response.data);
-      // 可以打开详情对话框显示详情
+      Object.assign(detailData, response.data);
+      if (!detailData.items || !Array.isArray(detailData.items)) {
+        detailData.items = [];
+      }
+      detailDialogVisible.value = true;
     } else {
       ElMessage.error(response.msg || '获取盘点单详情失败');
     }
@@ -449,38 +622,31 @@ const handleDetail = async (row) => {
   }
 };
 
-// 开始盘点
-const handleStart = (row) => {
-  ElMessageBox.confirm('确定要开始盘点吗？', '提示', {
+// 确认盘点单
+const handleConfirm = async () => {
+  ElMessageBox.confirm('确定要确认盘点单吗？', '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'info',
   })
     .then(async () => {
       try {
-        const response = await inventoryCheckApi.confirm(row.id);
+        const response = await inventoryCheckApi.confirm(detailData.id);
         if (response.code === 200) {
-          ElMessage.success('开始盘点成功');
+          ElMessage.success('确认成功');
+          detailDialogVisible.value = false;
           getChecks();
         } else {
-          ElMessage.error(response.msg || '开始盘点失败');
+          ElMessage.error(response.msg || '确认失败');
         }
       } catch (error) {
-        console.error('开始盘点失败:', error);
-        ElMessage.error('开始盘点失败');
+        console.error('确认盘点单失败:', error);
+        ElMessage.error('确认失败');
       }
     })
     .catch(() => {
       // 取消操作
     });
-};
-
-// 继续盘点
-const handleContinue = (row) => {
-  // 继续盘点逻辑
-  console.log('继续盘点:', row);
-  // 可以打开编辑对话框继续填写盘点明细
-  handleEdit(row);
 };
 
 // 删除
@@ -525,11 +691,15 @@ const addItem = () => {
   form.items.push({
     id: '',
     materialId: '',
+    materialCode: '',
+    materialName: '',
+    materialKeyword: '',
     spec: '',
     unit: '',
     systemQuantity: 0,
     actualQuantity: 0,
-    differenceReason: '',
+    diffQuantity: 0,
+    diffReason: '',
   });
 };
 
@@ -543,11 +713,30 @@ const handleSubmit = async () => {
   formRef.value.validate(async (valid) => {
     if (valid) {
       try {
+        const requestData = {
+          checkDate: form.checkDate ? `${form.checkDate}T00:00:00` : '',
+          warehouseId: form.warehouseId || '',
+          warehouseName: form.warehouseName || '',
+          remark: form.remark || '',
+          items: form.items.map(item => ({
+            materialId: item.materialId || '',
+            systemQuantity: item.systemQuantity || 0,
+            actualQuantity: item.actualQuantity || 0,
+            diffQuantity: item.actualQuantity - item.systemQuantity,
+            diffReason: item.diffReason || ''
+          }))
+        };
+        
+        // 如果是编辑，添加 id
+        if (form.id) {
+          requestData.id = form.id;
+        }
+
         let response;
         if (form.id) {
-          response = await inventoryCheckApi.update(form.id, form);
+          response = await inventoryCheckApi.update(form.id, requestData);
         } else {
-          response = await inventoryCheckApi.create(form);
+          response = await inventoryCheckApi.create(requestData);
         }
         if (response.code === 200) {
           ElMessage.success(form.id ? '修改成功' : '新增成功');
@@ -564,16 +753,7 @@ const handleSubmit = async () => {
   });
 };
 
-// 分页
-const handleSizeChange = (size) => {
-  pageSize.value = size;
-  getChecks();
-};
 
-const handleCurrentChange = (current) => {
-  currentPage.value = current;
-  getChecks();
-};
 
 onMounted(() => {
   // 检查登录状态，只有登录后才获取数据
@@ -664,5 +844,50 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* 仓库选择下拉项样式 */
+.warehouse-item {
+  padding: 8px 0;
+}
+
+.warehouse-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.warehouse-code {
+  font-size: 12px;
+  color: #999;
+}
+
+/* 详情弹窗样式 */
+.detail-container {
+  padding: 10px 0;
+}
+
+.detail-items-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin: 20px 0 10px;
+}
+
+.material-item {
+  padding: 8px 0;
+}
+
+.material-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.material-code {
+  font-size: 12px;
+  color: #999;
 }
 </style>

@@ -307,8 +307,8 @@ const buildDeptTree = (depts) => {
   // 构建树结构
   const rootDepts = [];
   deptMap.forEach((dept) => {
-    if (dept.parentId === '0') {
-      // 根部门
+    if (!dept.parentId || dept.parentId === '0' || dept.parentId === 'null') {
+      // 根部门：parentId 为空、null 或 '0'
       rootDepts.push(dept);
     } else {
       // 子部门，添加到父部门的children中
@@ -502,9 +502,9 @@ const toggleExpand = (deptId) => {
 };
 
 onMounted(() => {
-  // 检查登录状态
-  requireLogin();
-  getDeptList();
+  if (requireLogin()) {
+    getDeptList();
+  }
 });
 </script>
 
